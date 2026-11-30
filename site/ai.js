@@ -1,5 +1,4 @@
-// Chiamate a Claude dal browser, con la chiave API dell'utente.
-// - lettura del piano dieta (PDF) → struttura JSON (output strutturato)
+// Chiamate a Claude dal browser, con la chiave API dell'utente. Il PDF del piano NON viene mai inviato: lo legge pdfplan.js sul dispositivo.
 // - menu settimanale con dosi e ricette (output strutturato)
 // - varianti dei pasti e lista della spesa con ricerca web (JSON nel testo: la ricerca web produce citazioni,
 //   non compatibili con l'output strutturato)
@@ -15,29 +14,6 @@ async function client(key) {
 const nullableNumber = { anyOf: [{ type: "number" }, { type: "null" }] };
 const ALT = { type: "object", additionalProperties: false, required: ["food", "qty", "unit"],
   properties: { food: { type: "string" }, qty: nullableNumber, unit: { type: "string" } } };
-const ITEM = { type: "object", additionalProperties: false, required: ["food", "qty", "unit", "note", "alternatives"],
-  properties: { food: { type: "string" }, qty: nullableNumber, unit: { type: "string" }, note: { type: "string" },
-    alternatives: { type: "array", items: ALT } } };
-
-export const PLAN_SCHEMA = {
-  type: "object", additionalProperties: false,
-  required: ["title", "summary", "kcal", "slots", "days", "equivalences", "rules"],
-  properties: {
-    title: { type: "string" },
-    summary: { type: "string" },
-    kcal: nullableNumber,
-    slots: { type: "array", items: { type: "object", additionalProperties: false, required: ["key", "name", "time"],
-      properties: { key: { type: "string" }, name: { type: "string" }, time: { type: "string" } } } },
-    days: { type: "array", items: { type: "object", additionalProperties: false, required: ["weekday", "meals"],
-      properties: { weekday: { type: "integer" },
-        meals: { type: "array", items: { type: "object", additionalProperties: false, required: ["slot", "items", "note"],
-          properties: { slot: { type: "string" }, items: { type: "array", items: ITEM }, note: { type: "string" } } } } } } },
-    equivalences: { type: "array", items: { type: "object", additionalProperties: false, required: ["group", "options"],
-      properties: { group: { type: "string" }, options: { type: "array", items: ALT } } } },
-    rules: { type: "array", items: { type: "string" } },
-  },
-};
-
 export const WEEK_SCHEMA = {
   type: "object", additionalProperties: false, required: ["days"],
   properties: {
@@ -90,27 +66,10 @@ export function extractJson(text) {
   throw new Error("Risposta di Claude non leggibile. Riprova.");
 }
 
-const today = () => new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+// solo i dati utili al menu (niente righe non riconosciute, nome del file, statistiche)
+const planForAI = (p) => ({ title: p.title, kcal: p.kcal, slots: p.slots, days: p.days, equivalences: p.equivalences, rules: p.rules });
 
-// ---------------------------------------------------------------- 1. piano dieta dal PDF
-export async function parsePlan({ settings, pdfBase64, onProgress, signal }) {
-  const system = `Sei un assistente che trascrive piani alimentari redatti da dietisti/nutrizionisti in una struttura dati fedele.
-Regole:
-- Trascrivi alimenti e grammature esattamente come nel documento. Non inventare alimenti, dosi o pasti assenti.
-- "slots": i pasti della giornata nell'ordine del piano (es. colazione, spuntino, pranzo, merenda, cena), con una chiave breve in minuscolo senza spazi (es. "colazione", "spuntino_mattina") e un orario indicativo HH:MM (quello del piano o, se assente, uno tipico).
-- "days": sempre 7 elementi, weekday 1=lunedì … 7=domenica. Se il piano è uguale per tutti i giorni o propone opzioni alternative senza indicare il giorno, distribuisci le opzioni sui 7 giorni ruotandole, così che ogni giorno abbia un menu completo.
-- Per ogni alimento: qty numerica (null se "a piacere"/"q.b."), unit (g, ml, pz, cucchiaio, cucchiaino, fetta, …), note per indicazioni (es. "peso a crudo"), alternatives per le sostituzioni indicate per quell'alimento ("oppure …").
-- "equivalences": tabelle di equivalenza o gruppi di sostituzione del piano (es. "Carboidrati: pasta 80 g = riso 80 g = pane 100 g").
-- "rules": indicazioni generali del piano (acqua, condimenti, pasti liberi, alimenti da evitare, cotture).
-- "kcal": calorie giornaliere se indicate, altrimenti null. "summary": 1-2 frasi sul tipo di piano.
-Scrivi tutto in italiano.`;
-  const content = [
-    { type: "document", source: { type: "base64", media_type: "application/pdf", data: pdfBase64 } },
-    { type: "text", text: "Trascrivi questo piano alimentare nella struttura richiesta." },
-  ];
-  const { text } = await run({ settings, system, content, schema: PLAN_SCHEMA, maxTokens: 48000, onProgress, signal });
-  return JSON.parse(text);
-}
+const today = () => new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
 // ---------------------------------------------------------------- 2. menu della settimana con ricette
 export async function planWeek({ settings, plan, dates, onProgress, signal }) {
@@ -123,7 +82,7 @@ Regole obbligatorie:
 - Ottimizza la spesa: riutilizza ingredienti freschi tra giorni vicini e suggerisci preparazioni anticipate quando utile.
 Scrivi in italiano.`;
   const text = `Piano dieta (JSON):
-${JSON.stringify({ ...plan, file: undefined, loadedAt: undefined })}
+${JSON.stringify(planForAI(plan))}
 
 Date della settimana (lunedì → domenica): ${dates.join(", ")}
 Preferenze/allergie dell'utente: ${settings.prefs || "nessuna"}
@@ -142,7 +101,7 @@ Rispondi con una frase introduttiva brevissima e poi SOLO un blocco \`\`\`json c
 {"variants":[{"title":"…","why":"perché rispetta il piano (equivalenze usate)","items":[{"food":"…","qty":80,"unit":"g"}],"recipe":["passo 1","…"],"prep_min":20,"source_title":"…","source_url":"https://…"}]}
 Proponi 3 varianti. Scrivi in italiano.`;
   const dayPlan = plan.days?.find((d) => d.weekday === weekday);
-  const text = `Piano dieta (JSON): ${JSON.stringify({ equivalences: plan.equivalences, rules: plan.rules, slots: plan.slots })}
+  const text = `Piano dieta (JSON): ${JSON.stringify({ equivalences: plan.equivalences, rules: plan.rules, slots: plan.slots, kcal: plan.kcal })}
 Pasto previsto dal piano per questo giorno (${slotName}): ${JSON.stringify(dayPlan?.meals?.find((m) => m.slot === meal.slot) ?? null)}
 Pasto attualmente in calendario: ${JSON.stringify({ title: meal.title, items: meal.items })}
 Preferenze/allergie dell'utente: ${settings.prefs || "nessuna"}`;
@@ -179,7 +138,6 @@ export function errorText(e) {
   if (s === 401 || s === 403) return "Chiave API Anthropic non valida o senza permessi. Controlla le Impostazioni.";
   if (s === 404) return "Modello non disponibile per il tuo account: scegline un altro nelle Impostazioni.";
   if (s === 429) return "Limite di richieste o credito esaurito. Riprova tra poco o controlla il tuo account Anthropic.";
-  if (s === 413) return "Il PDF è troppo grande (massimo 32 MB).";
   if (s === 400) return `Richiesta rifiutata: ${e.message}`;
   if (s >= 500) return "Servizio Claude momentaneamente non disponibile. Riprova.";
   if (e?.name === "TypeError") return "Impossibile contattare Claude: controlla la connessione.";

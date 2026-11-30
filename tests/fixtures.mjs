@@ -39,3 +39,33 @@ export function sse(text, model = "claude-opus-5-5") {
     + ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 100 } })
     + ev("message_stop", {});
 }
+
+// ---------------------------------------------------------------- PDF di prova (HTML → PDF con Chromium)
+export const PDF_LIST_HTML = `<html><body style="font-family:Arial;font-size:12pt">
+<h1>Piano alimentare personalizzato</h1>
+<p>Paziente: Mario Bianchi — fabbisogno 1800 kcal</p>
+<h2>LUNEDÌ</h2>
+<p><b>Colazione (ore 7:30)</b></p>
+<ul><li>Latte parzialmente scremato 200 ml</li><li>Fette biscottate integrali 30 g oppure pane integrale 40 g</li></ul>
+<p><b>Spuntino</b></p><p>Frutta fresca di stagione 150 g</p>
+<p><b>Pranzo</b></p><p>Pasta integrale 80 g (peso a crudo) + zucchine 200 g</p><p>Olio extravergine d'oliva 10 g</p>
+<p><b>Cena ore 20:15</b></p><p>Petto di pollo 150 g</p><p>Verdure miste a piacere</p><p>Pane integrale 50 g</p>
+<h2>MARTEDÌ</h2>
+<p><b>Colazione</b></p><p>Yogurt bianco 125 g, fiocchi d'avena 30 g</p>
+<p><b>Pranzo</b></p><p>Riso basmati 70 g, piselli 100 g</p>
+<p><b>Cena</b></p><p>Merluzzo 200 g</p><p>2 uova</p>
+<h2>Indicazioni generali</h2>
+<p>Bere almeno 2 litri di acqua al giorno.</p>
+<h2>Tabella delle equivalenze</h2>
+<p>Carboidrati: pasta 80 g = riso 80 g = pane 100 g</p>
+</body></html>`;
+
+const D = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+export const PDF_TABLE_HTML = `<html><body style="font-family:Arial;font-size:9pt">
+<h1>Schema settimanale</h1>
+<table style="border-collapse:collapse;width:100%;table-layout:fixed" border="1" cellpadding="4">
+<tr><th style="width:12%"></th>${D.map((d) => `<th>${d}</th>`).join("")}</tr>
+<tr><td><b>Colazione</b></td>${D.map(() => `<td>Yogurt 125 g</td>`).join("")}</tr>
+<tr><td><b>Pranzo</b></td>${D.map((d, i) => `<td>${i % 2 ? "Riso" : "Pasta"} 80 g</td>`).join("")}</tr>
+<tr><td><b>Cena</b></td>${D.map((d, i) => `<td>${["Pollo", "Pesce", "Uova", "Tacchino", "Legumi", "Formaggio", "Pizza"][i]} ${[150, 200, 2, 150, 120, 60, 1][i]} ${[2, 6].includes(i) ? "pz" : "g"}</td>`).join("")}</tr>
+</table></body></html>`;

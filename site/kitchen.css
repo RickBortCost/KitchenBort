@@ -84,3 +84,20 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 .settings h3 { margin-top: 0; }
 #set-dlg { max-height: calc(100dvh - 40px); }
 .empty .primary { margin-top: 6px; }
+
+/* piano: caricamento, orari ed editor */
+.up-btns { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 560px) { .up-btns { grid-column: 1 / -1; flex-direction: row; } .up-btns > * { flex: 1; padding: 10px; } }
+.ok-text { color: var(--text); }
+.slot-times { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.slot-times .pill { display: inline-flex; align-items: center; gap: 6px; }
+.slot-times input { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; padding: 0; min-width: 5.5em; }
+.day-seg button.none { opacity: .55; }
+.kb-card.editing { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.ed-rows { display: grid; gap: 6px; margin: 8px 0; }
+.ed-row { display: grid; grid-template-columns: minmax(0, 1fr) 5.2em 5.6em auto; gap: 6px; align-items: center; }
+.ed-row input, .ed-note, #plan-add-slot { min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+.ed-row .icon-btn { margin: 0; width: 36px; height: 36px; }
+.ed-note { width: 100%; margin: 8px 0 2px; }
+.unparsed summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 420px) { .ed-row { grid-template-columns: minmax(0, 1fr) 4.4em 4.6em auto; gap: 4px; } .ed-row input { padding: 8px 6px; } }
