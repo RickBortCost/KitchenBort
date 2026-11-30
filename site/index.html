@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <!-- Sicurezza: il sito può caricare solo i propri file e contattare solo l'API di Claude -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.anthropic.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>KitchenBort</title>
+  <meta name="description" content="Il tuo piano dieta trasformato in menu settimanale, ricette, varianti e lista della spesa.">
+  <meta name="theme-color" content="#ffffff">
+  <script src="theme-init.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="KitchenBort">
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="kitchen.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="grad-stroke" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient>
+      <symbol id="i-today" viewBox="0 0 24 24"><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/><circle cx="12" cy="12" r="4"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></symbol>
+      <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4M22 5h-4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+      <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></symbol>
+      <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    </defs>
+  </svg>
+  <div class="offline-bar" role="status">Sei offline: vedi i dati salvati, le funzioni AI non sono disponibili.</div>
+  <header class="topbar">
+    <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><span>KitchenBort</span></div>
+    <button class="icon-btn" id="set-btn" aria-label="Impostazioni" title="Impostazioni"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg></button>
+    <button class="icon-btn" id="theme-btn" aria-label="Tema" title="Tema"><svg class="ic" aria-hidden="true"><use href="#i-auto"/></svg></button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="today" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-today"/></svg><span>Oggi</span></button>
+    <button role="tab" data-tab="week"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Settimana</span></button>
+    <button role="tab" data-tab="shop"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span>Spesa</span></button>
+    <button role="tab" data-tab="plan"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Piano</span></button>
+  </nav>
+
+  <main>
+    <!-- OGGI -->
+    <section id="tab-today" class="panel active">
+      <div class="kb-head">
+        <h2 class="h-icon" id="today-title">Oggi</h2>
+        <span class="meta" id="today-kcal"></span>
+      </div>
+      <div id="today-list" class="meal-list"></div>
+    </section>
+
+    <!-- SETTIMANA -->
+    <section id="tab-week" class="panel">
+      <div class="toolbar week-nav">
+        <button class="icon-btn" id="wk-prev" aria-label="Settimana precedente"><svg class="ic" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
+        <b id="wk-label" class="wk-label"></b>
+        <button class="icon-btn" id="wk-next" aria-label="Settimana successiva"><svg class="ic" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="wk-gen"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg> Prepara la settimana</button>
+        <button class="ghost" id="wk-gen-basic" title="Riempie il calendario con gli alimenti del piano, senza ricette e senza AI">Solo piano (senza AI)</button>
+        <button class="ghost" id="wk-ics"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg> Esporta .ics</button>
+        <button class="ghost" id="wk-gcal">Google Calendar</button>
+      </div>
+      <p class="meta" id="wk-meta"></p>
+      <div class="status" id="wk-status" hidden></div>
+      <div id="wk-grid" class="wk-grid"></div>
+    </section>
+
+    <!-- SPESA -->
+    <section id="tab-shop" class="panel">
+      <div class="kb-head">
+        <h2 class="h-icon">Lista della spesa</h2>
+        <span class="meta" id="shop-week"></span>
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="shop-gen"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg> Organizza con AI</button>
+        <button class="ghost" id="shop-basic">Lista semplice</button>
+        <button class="ghost" id="shop-share"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Condividi</button>
+        <button class="ghost" id="shop-clear">Togli spuntati</button>
+      </div>
+      <p class="meta" id="shop-meta"></p>
+      <div class="status" id="shop-status" hidden></div>
+      <div id="shop-list"></div>
+      <div id="shop-tips" class="kb-card" hidden></div>
+    </section>
+
+    <!-- PIANO -->
+    <section id="tab-plan" class="panel">
+      <div class="kb-card upload">
+        <svg class="ic up-ic" aria-hidden="true"><use href="#i-upload"/></svg>
+        <div>
+          <b>Carica il piano dieta (PDF)</b>
+          <p class="hint">Il file viene letto sul tuo dispositivo e inviato solo a Claude per estrarre pasti, alimenti e grammature. Il piano estratto resta salvato in questo browser.</p>
+        </div>
+        <label class="primary file-btn">Scegli PDF<input type="file" id="plan-file" accept="application/pdf,.pdf" hidden></label>
+      </div>
+      <div class="status" id="plan-status" hidden></div>
+      <div id="plan-view"></div>
+    </section>
+
+    <footer class="foot" id="foot"></footer>
+  </main>
+
+  <!-- dettaglio pasto -->
+  <dialog id="meal-dlg" class="meal-dlg">
+    <form method="dialog" class="dlg-x"><button class="icon-btn" aria-label="Chiudi">✕</button></form>
+    <div id="meal-body"></div>
+  </dialog>
+
+  <!-- impostazioni -->
+  <dialog id="set-dlg">
+    <form method="dialog" class="settings" id="set-form">
+      <h3>Impostazioni</h3>
+      <label>Chiave API Anthropic
+        <input type="password" id="set-key" placeholder="sk-ant-…" autocomplete="off">
+      </label>
+      <label class="check"><input type="checkbox" id="set-persist"> Ricorda la chiave su questo dispositivo</label>
+      <p class="hint">La chiave resta nel browser e viene inviata solo a api.anthropic.com. Crea la chiave su console.anthropic.com in un workspace con limite di spesa.</p>
+      <label>Modello
+        <select id="set-model">
+          <option value="claude-opus-5-5">Claude Opus 5.5 (consigliato)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 (economico)</option>
+        </select>
+      </label>
+      <label>Persone a tavola <input type="number" id="set-people" min="1" max="12" value="1"></label>
+      <label>Città o zona (per prezzi e stagionalità)
+        <input type="text" id="set-city" placeholder="es. Milano">
+      </label>
+      <label>Supermercato preferito (facoltativo)
+        <input type="text" id="set-store" placeholder="es. Esselunga, Coop, Lidl">
+      </label>
+      <label>Preferenze o allergie
+        <input type="text" id="set-prefs" placeholder="es. niente coriandolo, cucina veloce">
+      </label>
+      <h4>Dati</h4>
+      <div class="sec-row">
+        <button type="button" class="ghost" id="set-export">Esporta backup</button>
+        <label class="ghost file-btn">Importa backup<input type="file" id="set-import" accept="application/json,.json" hidden></label>
+        <button type="button" class="ghost danger" id="set-wipe">Elimina tutti i dati</button>
+      </div>
+      <div class="actions">
+        <button value="cancel" class="ghost">Annulla</button>
+        <button value="ok" class="primary" id="set-save">Salva</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
