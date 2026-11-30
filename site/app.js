@@ -349,8 +349,9 @@ function openSettings(msg) {
   $("#set-dlg").showModal();
 }
 $("#set-btn").onclick = () => openSettings();
-$("#set-dlg").addEventListener("close", () => {
-  if ($("#set-dlg").returnValue !== "ok") return;
+// salvataggio all'invio del modulo (sincrono con il clic su "Salva"; l'evento "close" arriva più tardi)
+$("#set-form").addEventListener("submit", (ev) => {
+  if (ev.submitter?.value !== "ok") return;
   const key = $("#set-key").value.trim();
   ls.set("key", null); ss.set("key", null);
   if (key) { if ($("#set-persist").checked) ls.set("key", key); else ss.set("key", key); }

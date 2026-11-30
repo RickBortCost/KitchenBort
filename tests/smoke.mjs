@@ -20,7 +20,13 @@ let page;
 async function test(name, fn) {
   const t = Date.now();
   try { await fn(); results.push([true, name]); console.log(`✓ ${name} (${Date.now() - t} ms)`); }
-  catch (e) { results.push([false, name]); console.log(`✗ ${name}\n    ${String(e.message).split("\n")[0]}`); if (process.env.DEBUG) console.log(e.stack); }
+  catch (e) {
+    results.push([false, name]); console.log(`✗ ${name}\n    ${String(e.message).split("\n")[0]}`);
+    // diagnosi: messaggi di stato visibili nella pagina
+    const st = await page.$$eval(".status:not([hidden])", (l) => l.map((x) => x.textContent.trim()).filter(Boolean)).catch(() => []);
+    if (st.length) console.log(`    stato: ${st.join(" | ")}`);
+    if (process.env.DEBUG) console.log(e.stack);
+  }
   await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); }).catch(() => {});
 }
 const shot = (n) => process.env.SHOTDIR ? page.screenshot({ path: `${process.env.SHOTDIR}/${n}.png` }) : null;
@@ -30,7 +36,10 @@ const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePa
 const ctx = await browser.newContext({ ...devices["iPhone 13"], acceptDownloads: true });
 const requests = [];
 // API di Claude simulata: la risposta dipende dal compito (riconosciuto dal prompt di sistema)
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "POST, OPTIONS", "access-control-max-age": "600" };
 await ctx.route("https://api.anthropic.com/**", async (route) => {
+  // risposta di preflight CORS (il browser la chiede per le intestazioni personalizzate dell'SDK)
+  if (route.request().method() === "OPTIONS") { await route.fulfill({ status: 204, headers: CORS }); return; }
   const body = JSON.parse(route.request().postData() ?? "{}");
   requests.push(body);
   const sys = String(body.system ?? "");
@@ -40,7 +49,7 @@ await ctx.route("https://api.anthropic.com/**", async (route) => {
   else if (sys.includes("varianti")) text = VARIANTS;
   else if (sys.includes("spesa")) text = SHOPPING;
   else text = "?";
-  await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", "access-control-allow-origin": "*" }, body: sse(text) });
+  await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", ...CORS }, body: sse(text) });
 });
 page = await ctx.newPage();
 page.setDefaultTimeout(10000);
@@ -67,6 +76,7 @@ await test("senza chiave il caricamento apre le impostazioni; salvataggio chiave
 
 await test("PDF del piano letto da Claude (documento PDF + output strutturato)", async () => {
   await page.setInputFiles("#plan-file", { name: "piano.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") });
+  assert(!(await page.$("#set-dlg[open]")), "chiave non salvata: impostazioni riaperte");
   await page.waitForSelector("#plan-view .ing li");
   const req = requests.at(-1);
   assert(req.messages[0].content[0].type === "document", "PDF non inviato come documento");
