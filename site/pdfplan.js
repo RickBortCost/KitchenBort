@@ -1,24 +1,98 @@
-// Lettura del piano dieta dal PDF interamente sul dispositivo, senza AI:
-// 1. pdf.js estrae il testo con le posizioni (righe e celle di tabella)
+// Lettura del piano dieta da PDF o immagini interamente sul dispositivo, senza AI:
+// 1. pdf.js estrae il testo con le posizioni (righe e celle di tabella); per foto e pagine scansionate
+//    Tesseract.js (OCR in WebAssembly, lingua italiana, servito dal sito) riconosce il testo
 // 2. regole riconoscono giorni, pasti, opzioni, alimenti, grammature, alternative, equivalenze e indicazioni
 // Il risultato ha la stessa struttura usata dal resto dell'app e si può correggere nell'editor del piano.
 
 // ---------------------------------------------------------------- estrazione del testo (browser)
-export async function extractLines(data) {
+// onProgress({ phase, page, pages, progress }) per mostrare l'avanzamento
+export async function extractLines(data, onProgress) {
   const pdfjs = await import("./vendor/pdf.min.mjs");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
   const doc = await pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: true, disableFontFace: true }).promise;
   const lines = [];
-  for (let p = 1; p <= doc.numPages; p++) {
-    const page = await doc.getPage(p);
-    const tc = await page.getTextContent();
-    lines.push(...groupLines(tc.items.filter((i) => i.str?.trim()).map((i) => ({
-      str: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || i.height || 10,
-    })), p));
-  }
-  await doc.destroy();
-  return lines;
+  let ocrPages = 0;
+  try {
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const tc = await page.getTextContent();
+      const items = tc.items.filter((i) => i.str?.trim());
+      if (items.length >= 3) {
+        lines.push(...groupLines(items.map((i) => ({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || i.height || 10 })), p));
+        continue;
+      }
+      // pagina senza testo (scansione o foto): la disegno e applico l'OCR
+      const vp1 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(4, 2200 / Math.max(vp1.width, vp1.height)) });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(vp.width); canvas.height = Math.ceil(vp.height);
+      const ctx = canvas.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      lines.push(...await ocrLines(canvas, p, (m) => onProgress?.({ ...m, page: p, pages: doc.numPages })));
+      ocrPages++;
+    }
+  } finally { await doc.destroy(); await ocrDone(); }
+  return { lines, ocrPages };
 }
+
+// Foto o immagini del piano (una o più pagine)
+export async function extractImageLines(files, onProgress) {
+  const lines = [];
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const canvas = await imageToCanvas(files[i]);
+      lines.push(...await ocrLines(canvas, i + 1, (m) => onProgress?.({ ...m, page: i + 1, pages: files.length })));
+    }
+  } finally { await ocrDone(); }
+  return { lines, ocrPages: files.length };
+}
+
+// Immagine → canvas orientato (EXIF), a una risoluzione adatta all'OCR, in scala di grigi
+async function imageToCanvas(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch { throw new Error(`Formato immagine non supportato da questo browser (${file.name}). Usa JPEG o PNG.`); }
+  const big = Math.max(bmp.width, bmp.height);
+  const scale = big > 2600 ? 2600 / big : big < 1400 ? 1400 / big : 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.filter = "grayscale(1) contrast(1.15)";
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close?.();
+  return canvas;
+}
+
+let ocrWorker = null, ocrLogger = null;
+async function ocrLines(image, page, onProgress) {
+  ocrLogger = onProgress;
+  if (!ocrWorker) {
+    const T = (await import("./vendor/tesseract/tesseract.esm.min.js")).default;
+    const base = new URL("./vendor/tesseract/", import.meta.url).href;
+    ocrWorker = await T.createWorker("ita", 1 /* OEM LSTM */, {
+      workerPath: `${base}worker.min.js`, corePath: base, langPath: `${base}tessdata`, workerBlobURL: false, gzip: true,
+      logger: (m) => ocrLogger?.({ phase: m.status, progress: m.progress }),
+      errorHandler: () => {},
+    });
+    await ocrWorker.setParameters({ preserve_interword_spaces: "1", user_defined_dpi: "300" });
+  }
+  const { data } = await ocrWorker.recognize(image, {}, { blocks: true, text: false });
+  const items = [];
+  for (const b of data.blocks ?? []) for (const par of b.paragraphs ?? []) for (const l of par.lines ?? []) {
+    const lh = Math.max(8, l.bbox.y1 - l.bbox.y0);
+    for (const w of l.words ?? []) {
+      if (!w.text?.trim() || w.confidence < 30) continue;
+      items.push({ str: fixOcr(w.text), x: w.bbox.x0, y: -l.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: Math.min(lh, Math.max(8, w.bbox.y1 - w.bbox.y0)) });
+    }
+  }
+  return groupLines(items, page);
+}
+// Errori tipici dell'OCR nei numeri: "8O g" → "80 g", "l50" → "150"
+export function fixOcr(t) {
+  return /\d/.test(t) && /^[0-9OoIl|,.]+(g|gr|ml|kg|cl|dl|l)?\.?$/.test(t) ? t.replace(/[Oo](?=[0-9OoIl|,.]*(g|gr|ml|kg|cl|dl|l)?\.?$)/g, "0").replace(/[Il|](?=.*\d|[0-9])/g, "1") : t;
+}
+async function ocrDone() { const w = ocrWorker; ocrWorker = null; ocrLogger = null; await w?.terminate().catch(() => {}); }
 
 // Raggruppa i frammenti di testo in righe (stessa altezza) e celle (separate da spazi ampi)
 export function groupLines(items, page = 1) {
@@ -284,7 +358,7 @@ export function parsePlanLines(lines, fileName = "") {
   const nItems = days.reduce((a, d) => a + d.meals.reduce((b, m) => b + m.items.length, 0), 0);
   return {
     title: title || fileName.replace(/\.pdf$/i, "") || "Piano dieta",
-    summary: byDay.size ? `Piano con menu per giorno della settimana (${byDay.size} giorni nel PDF).` : slots.length ? "Piano con lo stesso schema ogni giorno; le opzioni alternative sono distribuite sulla settimana." : "",
+    summary: byDay.size ? `Piano con menu per giorno della settimana (${byDay.size} giorni nel documento).` : slots.length ? "Piano con lo stesso schema ogni giorno; le opzioni alternative sono distribuite sulla settimana." : "",
     kcal, slots, days, equivalences, rules, unparsed,
     stats: { days: byDay.size, slots: slots.length, items: nItems },
   };

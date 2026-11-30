@@ -2,7 +2,7 @@
 
 Web app (anche mobile, installabile come PWA) con la stessa interfaccia di [BortEconomy](https://github.com/RickBortCost/BortEconomy), che trasforma il tuo piano dieta in un menu settimanale.
 
-- **Piano**: carica il PDF del piano dieta. Il PDF viene letto **solo sul dispositivo, senza AI** (pdf.js + regole): riconosce giorni della settimana, pasti e orari, alimenti e grammature, alternative («oppure»), opzioni, tabelle settimanali, equivalenze e indicazioni generali. Il risultato si controlla e si corregge nell'editor (modifica dosi, aggiungi alimenti o pasti, copia un pasto o un giorno sugli altri); le righe non riconosciute restano visibili. Se il PDF è una scansione senza testo, il piano si crea a mano.
+- **Piano**: carica il piano dieta come **PDF, foto o immagini** (anche più pagine). Il file viene letto **solo sul dispositivo, senza AI**: pdf.js per i PDF con testo, OCR Tesseract.js (WebAssembly, italiano) per foto e PDF scansionati, poi regole che riconoscono giorni della settimana, pasti e orari, alimenti e grammature, alternative («oppure»), opzioni, tabelle settimanali, equivalenze e indicazioni generali. Il risultato si controlla e si corregge nell'editor (modifica dosi, aggiungi alimenti o pasti, copia un pasto o un giorno sugli altri); le righe non riconosciute restano visibili. Con foto e scansioni conviene controllare bene le grammature; in alternativa il piano si crea a mano. L'OCR scarica circa 13 MB solo al primo uso, poi funziona anche offline.
 - **Settimana**: calendario da lunedì a domenica con il menu del piano. **Prepara la settimana** chiede a Claude piatti, dosi esatte e ricette che rispettano il piano. **Solo piano (senza AI)** riempie il calendario con gli alimenti del piano, senza ricette.
 - **Varianti dal web**: per ogni pasto Claude cerca ricette reali e di stagione sul web e le adatta al piano, usando solo alimenti ed equivalenze previsti, con le stesse grammature. Una variante si può applicare al calendario e annullare.
 - **Calendario Google**: ogni pasto ha il pulsante "Aggiungi a Google Calendar". **Esporta .ics** scarica tutta la settimana, da importare in Google Calendar (Impostazioni → Importa ed esporta), Apple Calendar o Outlook.
@@ -18,7 +18,7 @@ Nelle impostazioni indichi anche le persone a tavola (le dosi della lista della 
 
 ## Privacy
 
-Piano, menu, liste e impostazioni restano nel `localStorage` del browser. Il PDF non lascia mai il dispositivo e non viene salvato; a Claude arriva solo il piano già estratto (pasti, dosi, equivalenze, regole) quando chiedi menu, varianti o spesa. Il sito ha una Content Security Policy che permette connessioni solo verso l'API di Claude.
+Piano, menu, liste e impostazioni restano nel `localStorage` del browser. PDF e immagini non lasciano mai il dispositivo e non vengono salvati; a Claude arriva solo il piano già estratto (pasti, dosi, equivalenze, regole) quando chiedi menu, varianti o spesa. Il sito ha una Content Security Policy che permette connessioni solo verso l'API di Claude.
 
 Le indicazioni del tuo dietista prevalgono sempre sui suggerimenti dell'app.
 

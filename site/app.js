@@ -2,7 +2,7 @@ import * as AI from "./ai.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, basicWeek, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl } from "./logic.js";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -95,28 +95,43 @@ function pdfError(e) {
   if (e?.name === "InvalidPDFException" || e?.name === "MissingPDFException") return "File PDF non valido o danneggiato.";
   return esc(e?.message ?? String(e));
 }
-$("#plan-file").addEventListener("change", async (ev) => {
-  const f = ev.target.files?.[0]; ev.target.value = "";
-  if (!f) return;
-  if (f.size > 50 * 1024 * 1024) { alert("Il PDF supera 50 MB."); return; }
-  if (state.plan && !confirm("Sostituire il piano attuale con quello del nuovo PDF?")) return;
+const OCR_PHASE = { "loading tesseract core": "caricamento del motore OCR", "initializing tesseract": "avvio OCR", "loading language traineddata": "caricamento della lingua italiana",
+  "initializing api": "avvio OCR", "recognizing text": "riconoscimento del testo" };
+function progressHtml(m) {
+  const phase = OCR_PHASE[m.phase] ?? "riconoscimento del testo";
+  const pct = m.progress != null ? ` ${Math.round(m.progress * 100)}%` : "";
+  return `<span class="spin" aria-hidden="true"></span> Lettura con OCR sul dispositivo${m.pages > 1 ? ` · pagina ${m.page}/${m.pages}` : ""}: ${phase}${pct}…`;
+}
+let importing = false;
+async function importPlan(kind, files) {
+  if (importing || !files.length) return;
+  if (files.some((f) => f.size > 50 * 1024 * 1024)) { alert("Il file supera 50 MB."); return; }
+  if (state.plan && !confirm("Sostituire il piano attuale con quello del nuovo file?")) return;
   const st = $("#plan-status");
-  setStatus(st, `<span class="spin" aria-hidden="true"></span> Lettura del PDF sul dispositivo…`);
+  importing = true;
+  setStatus(st, `<span class="spin" aria-hidden="true"></span> ${kind === "pdf" ? "Lettura del PDF" : "Preparazione dell'immagine"} sul dispositivo…`);
+  let last = 0;
+  const onProgress = (m) => { const now = Date.now(); if (now - last > 150 || m.progress === 1) { last = now; setStatus(st, progressHtml(m)); } };
   try {
-    const { extractLines, parsePlanLines, emptyPlan } = await import("./pdfplan.js");
-    const lines = await extractLines(new Uint8Array(await f.arrayBuffer()));
-    if (!lines.length) throw new Error("Il PDF non contiene testo selezionabile (probabilmente è una scansione o una foto). Usa «Crea a mano» per inserire il piano.");
-    let plan = parsePlanLines(lines, f.name);
+    const { extractLines, extractImageLines, parsePlanLines, emptyPlan } = await import("./pdfplan.js");
+    const { lines, ocrPages } = kind === "pdf" ? await extractLines(new Uint8Array(await files[0].arrayBuffer()), onProgress) : await extractImageLines(files, onProgress);
+    const name = files.map((f) => f.name).join(", ");
+    if (!lines.length) throw new Error(kind === "pdf" ? "Non ho trovato testo nel PDF, nemmeno con l'OCR. Prova con una foto più nitida o usa «Crea a mano»." : "Non ho riconosciuto testo nell'immagine. Prova con una foto più nitida, dritta e ben illuminata, oppure usa «Crea a mano».");
+    let plan = parsePlanLines(lines, files.length === 1 ? files[0].name.replace(/\.[a-z0-9]+$/i, "") : "Piano dieta");
     if (!plan.stats.items) plan = { ...emptyPlan(), title: plan.title, unparsed: lines.map((l) => l.text) };
-    plan.file = f.name; plan.loadedAt = new Date().toISOString();
+    plan.file = name; plan.loadedAt = new Date().toISOString(); plan.ocr = ocrPages > 0;
     state.plan = plan; ls.set("plan", plan);
     const n = plan.unparsed?.length ?? 0;
+    const src = kind === "pdf" ? (ocrPages ? "dal PDF (con OCR)" : "dal PDF") : files.length > 1 ? `da ${files.length} immagini (OCR)` : "dall'immagine (OCR)";
     setStatus(st, plan.stats.items
-      ? `Letti dal PDF: ${plan.stats.days ? `${plan.stats.days} giorni, ` : ""}${plan.stats.slots} pasti, ${plan.stats.items} alimenti. Controlla e correggi qui sotto${n ? ` (${n} righe non riconosciute sono in fondo)` : ""}.`
-      : "Non ho riconosciuto pasti e grammature in questo PDF: ho creato un piano vuoto da compilare. Il testo letto è in fondo alla pagina.", plan.stats.items ? "ok" : "err");
+      ? `Letti ${src}: ${plan.stats.days ? `${plan.stats.days} giorni, ` : ""}${plan.stats.slots} pasti, ${plan.stats.items} alimenti. ${ocrPages ? "Il testo è stato riconosciuto da immagine: <b>controlla con attenzione alimenti e grammature</b>" : "Controlla e correggi qui sotto"}${n ? ` (${n} righe non riconosciute sono in fondo)` : ""}.`
+      : `Non ho riconosciuto pasti e grammature ${src}: ho creato un piano vuoto da compilare. Il testo letto è in fondo alla pagina.`, plan.stats.items ? "ok" : "err");
     render();
   } catch (e) { setStatus(st, pdfError(e), "err"); }
-});
+  finally { importing = false; }
+}
+$("#plan-file").addEventListener("change", (ev) => { const f = [...(ev.target.files ?? [])]; ev.target.value = ""; importPlan("pdf", f); });
+$("#plan-img").addEventListener("change", (ev) => { const f = [...(ev.target.files ?? [])]; ev.target.value = ""; importPlan("img", f); });
 $("#plan-new").addEventListener("click", async () => {
   if (state.plan && !confirm("Sostituire il piano attuale con un piano vuoto?")) return;
   const { emptyPlan } = await import("./pdfplan.js");
