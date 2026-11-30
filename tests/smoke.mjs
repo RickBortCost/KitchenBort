@@ -1,12 +1,12 @@
-// Test end-to-end dell'interfaccia (Playwright, viewport mobile), con Claude simulato. Uso: node tests/smoke.mjs
+// Test end-to-end dell'interfaccia (Playwright, viewport mobile): PDF reali letti in locale, Claude simulato. Uso: node tests/smoke.mjs
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { chromium, devices } from "playwright";
-import { PLAN, weekFor, VARIANTS, SHOPPING, sse } from "./fixtures.mjs";
+import { weekFor, VARIANTS, SHOPPING, sse, PDF_LIST_HTML, PDF_TABLE_HTML } from "./fixtures.mjs";
 
 const ROOT = "site";
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2", ".mjs": "text/javascript" };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
   const file = join(ROOT, path.endsWith("/") ? `${path}index.html` : path);
@@ -44,8 +44,7 @@ await ctx.route("https://api.anthropic.com/**", async (route) => {
   requests.push(body);
   const sys = String(body.system ?? "");
   let text;
-  if (sys.includes("trascrivi") || sys.includes("trascrive")) text = JSON.stringify(PLAN);
-  else if (sys.includes("menu di una settimana")) text = JSON.stringify(weekFor(body.messages[0].content[0].text.split("Date della settimana")[1].match(/\d{4}-\d{2}-\d{2}/g).slice(0, 7)));
+  if (sys.includes("menu di una settimana")) text = JSON.stringify(weekFor(body.messages[0].content[0].text.split("Date della settimana")[1].match(/\d{4}-\d{2}-\d{2}/g).slice(0, 7)));
   else if (sys.includes("varianti")) text = VARIANTS;
   else if (sys.includes("spesa")) text = SHOPPING;
   else text = "?";
@@ -64,27 +63,82 @@ await test("primo avvio: scheda Piano, nessun piano", async () => {
   assert((await page.textContent("#foot")).includes("v1."), "versione assente");
 });
 
-await test("senza chiave il caricamento apre le impostazioni; salvataggio chiave", async () => {
-  await page.setInputFiles("#plan-file", { name: "piano.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") });
-  await page.waitForSelector("#set-dlg[open]");
+// PDF reali generati con Chromium
+const pdfPage = await browser.newPage();
+const makePdf = async (html) => { await pdfPage.setContent(html); return pdfPage.pdf({ format: "A4", landscape: html.includes("<table") }); };
+const PDF_LIST = await makePdf(PDF_LIST_HTML), PDF_TABLE = await makePdf(PDF_TABLE_HTML);
+await pdfPage.close();
+const planText = () => page.textContent("#plan-view");
+const pickDay = async (n) => { await page.click(`#plan-days button[data-v="${n}"]`); await page.waitForSelector(`#plan-days button[data-v="${n}"].on`); };
+
+await test("PDF a elenco letto sul dispositivo, senza AI", async () => {
+  await page.setInputFiles("#plan-file", { name: "piano.pdf", mimeType: "application/pdf", buffer: PDF_LIST });
+  await page.waitForSelector("#plan-view .ing li");
+  assert(requests.length === 0, "il PDF non deve passare da Claude");
+  assert((await page.textContent("#plan-status")).includes("Letti dal PDF"), "riepilogo lettura assente");
+  await pickDay(1);
+  const t = await planText();
+  for (const s of ["Latte parzialmente scremato", "200 ml", "oppure Pane integrale 40 g", "Pasta integrale", "peso a crudo", "Zucchine", "Petto di pollo", "Frutta fresca di stagione"])
+    assert(t.includes(s), `manca «${s}»`);
+  assert(await page.inputValue('[data-time="cena"]') === "20:15", "orario cena non letto");
+  assert(await page.inputValue('[data-time="colazione"]') === "07:30", "orario colazione non letto");
+  assert(t.includes("1800 kcal"), "kcal non lette");
+  assert(t.includes("Bere almeno 2 litri"), "indicazioni assenti");
+  assert(t.includes("Carboidrati"), "equivalenze assenti");
+  await pickDay(2);
+  assert((await planText()).includes("Merluzzo"), "martedì non letto");
+  await shot("plan");
+});
+
+await test("PDF con tabella settimanale (giorni in colonna)", async () => {
+  await page.setInputFiles("#plan-file", { name: "tabella.pdf", mimeType: "application/pdf", buffer: PDF_TABLE });
+  await page.waitForFunction(() => document.querySelector("#plan-status")?.textContent.includes("tabella") || document.querySelector("#plan-view h3")?.textContent.includes("Schema"));
+  assert((await page.textContent("#plan-status")).includes("7 giorni, 3 pasti, 21 alimenti"), `lettura tabella incompleta: ${await page.textContent("#plan-status")}`);
+  await pickDay(4);
+  let t = await planText();
+  assert(t.includes("Tacchino") && t.includes("Riso"), `giovedì errato: ${t.slice(0, 300)}`);
+  await pickDay(3);
+  t = await planText();
+  assert(t.includes("Uova") && t.includes("2 pz") && t.includes("Pasta"), "mercoledì errato");
+  assert(requests.length === 0, "il PDF non deve passare da Claude");
+});
+
+await test("editor del piano: modifica dosi, aggiunge alimento, copia su tutti i giorni", async () => {
+  await pickDay(1);
+  await page.click('#plan-meals .kb-card[data-slot="pranzo"] .ed-open');
+  await page.fill('#plan-meals .editing .ed-row:first-child .ed-qty', "90");
+  await page.click("#plan-meals .editing .ed-add");
+  await page.fill("#plan-meals .editing .ed-row:last-child .ed-food", "Zucchine");
+  await page.fill("#plan-meals .editing .ed-row:last-child .ed-qty", "150");
+  await shot("editor");
+  await page.click("#plan-meals .editing .ed-copy");
+  await pickDay(6);
+  const t = await planText();
+  assert(t.includes("90 g") && t.includes("Zucchine") && t.includes("150 g"), "modifica non copiata su sabato");
+  await page.reload();
+  await page.click("[data-tab=plan]");
+  await pickDay(6);
+  assert((await planText()).includes("Zucchine"), "modifica non salvata");
+});
+
+await test("crea a mano e piano vuoto da PDF senza testo", async () => {
+  // PDF senza testo (solo grafica): messaggio chiaro, nessun errore
+  const img = await (async () => { const p = await browser.newPage(); await p.setContent('<div style="width:200px;height:200px;background:red"></div>'); const b = await p.pdf(); await p.close(); return b; })();
+  await page.setInputFiles("#plan-file", { name: "scansione.pdf", mimeType: "application/pdf", buffer: img });
+  await page.waitForSelector("#plan-status .err-text");
+  assert((await page.textContent("#plan-status")).includes("testo selezionabile"), "messaggio scansione assente");
+  // il piano precedente resta
+  assert((await planText()).includes("Schema settimanale"), "piano precedente perso");
+});
+
+await test("impostazioni: chiave API e preferenze salvate subito", async () => {
+  await page.click("#set-btn");
   await page.fill("#set-key", "sk-ant-test");
   await page.fill("#set-people", "2");
   await page.fill("#set-city", "Milano");
   await page.click("#set-save");
   assert(!(await page.$("#set-dlg[open]")), "impostazioni ancora aperte");
-});
-
-await test("PDF del piano letto da Claude (documento PDF + output strutturato)", async () => {
-  await page.setInputFiles("#plan-file", { name: "piano.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") });
-  assert(!(await page.$("#set-dlg[open]")), "chiave non salvata: impostazioni riaperte");
-  await page.waitForSelector("#plan-view .ing li");
-  const req = requests.at(-1);
-  assert(req.messages[0].content[0].type === "document", "PDF non inviato come documento");
-  assert(req.output_config?.format?.type === "json_schema", "output strutturato assente");
-  assert(req.model === "claude-opus-5-5", "modello inatteso");
-  assert((await page.textContent("#plan-view")).includes("Piano ipocalorico 1600 kcal"), "titolo piano assente");
-  assert((await page.textContent("#plan-view")).includes("oppure Riso basmati"), "alternative assenti");
-  await shot("plan");
+  assert(await page.evaluate(() => sessionStorage.getItem("kb.key")) === "sk-ant-test", "chiave non salvata");
 });
 
 await test("settimana: menu con ricette da Claude", async () => {

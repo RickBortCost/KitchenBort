@@ -106,9 +106,12 @@
         <svg class="ic up-ic" aria-hidden="true"><use href="#i-upload"/></svg>
         <div>
           <b>Carica il piano dieta (PDF)</b>
-          <p class="hint">Il file viene letto sul tuo dispositivo e inviato solo a Claude per estrarre pasti, alimenti e grammature. Il piano estratto resta salvato in questo browser.</p>
+          <p class="hint">Il PDF viene letto solo su questo dispositivo, senza AI: il file non viene inviato a nessuno. Pasti, alimenti e grammature riconosciuti si possono correggere qui sotto.</p>
         </div>
-        <label class="primary file-btn">Scegli PDF<input type="file" id="plan-file" accept="application/pdf,.pdf" hidden></label>
+        <div class="up-btns">
+          <label class="primary file-btn">Scegli PDF<input type="file" id="plan-file" accept="application/pdf,.pdf" hidden></label>
+          <button type="button" class="ghost" id="plan-new">Crea a mano</button>
+        </div>
       </div>
       <div class="status" id="plan-status" hidden></div>
       <div id="plan-view"></div>

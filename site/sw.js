@@ -1,7 +1,7 @@
 // Service worker: app installabile e consultabile offline.
 // Interfaccia: prima la rete, in mancanza la copia salvata. L'API di Claude non passa mai dalla cache.
-const CACHE = "kitchenbort-v1";
-const SHELL = ["./", "index.html", "style.css", "kitchen.css", "app.js", "ai.js", "logic.js", "theme-init.js", "vendor/anthropic-sdk.js",
+const CACHE = "kitchenbort-v2";
+const SHELL = ["./", "index.html", "style.css", "kitchen.css", "app.js", "ai.js", "logic.js", "pdfplan.js", "vendor/pdf.min.mjs", "vendor/pdf.worker.min.mjs", "theme-init.js", "vendor/anthropic-sdk.js",
   "fonts/inter-latin-wght-normal.woff2", "fonts/inter-latin-ext-wght-normal.woff2", "icon.svg", "icon-192.png", "icon-512.png", "icon-180.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

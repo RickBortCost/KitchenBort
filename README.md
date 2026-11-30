@@ -2,7 +2,7 @@
 
 Web app (anche mobile, installabile come PWA) con la stessa interfaccia di [BortEconomy](https://github.com/RickBortCost/BortEconomy), che trasforma il tuo piano dieta in un menu settimanale.
 
-- **Piano**: carica il PDF del piano dieta. Claude lo legge ed estrae pasti, orari, alimenti, grammature, alternative, equivalenze e indicazioni generali. Il piano estratto resta salvato nel browser.
+- **Piano**: carica il PDF del piano dieta. Il PDF viene letto **solo sul dispositivo, senza AI** (pdf.js + regole): riconosce giorni della settimana, pasti e orari, alimenti e grammature, alternative («oppure»), opzioni, tabelle settimanali, equivalenze e indicazioni generali. Il risultato si controlla e si corregge nell'editor (modifica dosi, aggiungi alimenti o pasti, copia un pasto o un giorno sugli altri); le righe non riconosciute restano visibili. Se il PDF è una scansione senza testo, il piano si crea a mano.
 - **Settimana**: calendario da lunedì a domenica con il menu del piano. **Prepara la settimana** chiede a Claude piatti, dosi esatte e ricette che rispettano il piano. **Solo piano (senza AI)** riempie il calendario con gli alimenti del piano, senza ricette.
 - **Varianti dal web**: per ogni pasto Claude cerca ricette reali e di stagione sul web e le adatta al piano, usando solo alimenti ed equivalenze previsti, con le stesse grammature. Una variante si può applicare al calendario e annullare.
 - **Calendario Google**: ogni pasto ha il pulsante "Aggiungi a Google Calendar". **Esporta .ics** scarica tutta la settimana, da importare in Google Calendar (Impostazioni → Importa ed esporta), Apple Calendar o Outlook.
@@ -12,13 +12,13 @@ Web app (anche mobile, installabile come PWA) con la stessa interfaccia di [Bort
 
 ## Chiave API
 
-In **Impostazioni** (ingranaggio in alto) inserisci una chiave API Anthropic (console.anthropic.com), meglio se in un workspace con limite di spesa. La chiave resta nel browser e viene inviata solo a `api.anthropic.com`. Modelli: Claude Opus 5.5 (predefinito), Sonnet 5.5, Haiku 5.5. Senza chiave puoi comunque usare il menu dal piano e la lista semplice.
+In **Impostazioni** (ingranaggio in alto) inserisci una chiave API Anthropic (console.anthropic.com), meglio se in un workspace con limite di spesa. La chiave resta nel browser e viene inviata solo a `api.anthropic.com`. Modelli: Claude Opus 5.5 (predefinito), Sonnet 5.5, Haiku 5.5. Senza chiave puoi comunque leggere il PDF, usare il menu dal piano e la lista semplice.
 
 Nelle impostazioni indichi anche le persone a tavola (le dosi della lista della spesa vengono moltiplicate), la città e il supermercato preferito (per prezzi e formati) e preferenze o allergie.
 
 ## Privacy
 
-Piano, menu, liste e impostazioni restano nel `localStorage` del browser. Il PDF viene inviato solo a Claude per l'estrazione e non viene salvato. Il sito ha una Content Security Policy che permette connessioni solo verso l'API di Claude.
+Piano, menu, liste e impostazioni restano nel `localStorage` del browser. Il PDF non lascia mai il dispositivo e non viene salvato; a Claude arriva solo il piano già estratto (pasti, dosi, equivalenze, regole) quando chiedi menu, varianti o spesa. Il sito ha una Content Security Policy che permette connessioni solo verso l'API di Claude.
 
 Le indicazioni del tuo dietista prevalgono sempre sui suggerimenti dell'app.
 

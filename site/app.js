@@ -2,7 +2,7 @@ import * as AI from "./ai.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, basicWeek, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl } from "./logic.js";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -88,50 +88,158 @@ function needKey() {
   return true;
 }
 
-// ---------------------------------------------------------------- PIANO
+// ---------------------------------------------------------------- PIANO (lettura locale del PDF, senza AI)
+function setStatus(el, html, kind = "ok") { el.hidden = !html; el.innerHTML = html ? `<span class="${kind === "err" ? "err-text" : "ok-text"}">${html}</span>` : ""; }
+function pdfError(e) {
+  if (e?.name === "PasswordException") return "Il PDF è protetto da password: rimuovi la protezione e riprova.";
+  if (e?.name === "InvalidPDFException" || e?.name === "MissingPDFException") return "File PDF non valido o danneggiato.";
+  return esc(e?.message ?? String(e));
+}
 $("#plan-file").addEventListener("change", async (ev) => {
   const f = ev.target.files?.[0]; ev.target.value = "";
   if (!f) return;
-  if (f.size > 30 * 1024 * 1024) { alert("Il PDF supera 30 MB."); return; }
-  if (needKey()) return;
-  const t = startTask($("#plan-status"), "Claude sta leggendo il piano…");
+  if (f.size > 50 * 1024 * 1024) { alert("Il PDF supera 50 MB."); return; }
+  if (state.plan && !confirm("Sostituire il piano attuale con quello del nuovo PDF?")) return;
+  const st = $("#plan-status");
+  setStatus(st, `<span class="spin" aria-hidden="true"></span> Lettura del PDF sul dispositivo…`);
   try {
-    const buf = new Uint8Array(await f.arrayBuffer());
-    let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-    const plan = await AI.parsePlan({ settings: settings(), pdfBase64: btoa(bin), onProgress: t.progress, signal: t.ctrl.signal });
+    const { extractLines, parsePlanLines, emptyPlan } = await import("./pdfplan.js");
+    const lines = await extractLines(new Uint8Array(await f.arrayBuffer()));
+    if (!lines.length) throw new Error("Il PDF non contiene testo selezionabile (probabilmente è una scansione o una foto). Usa «Crea a mano» per inserire il piano.");
+    let plan = parsePlanLines(lines, f.name);
+    if (!plan.stats.items) plan = { ...emptyPlan(), title: plan.title, unparsed: lines.map((l) => l.text) };
     plan.file = f.name; plan.loadedAt = new Date().toISOString();
     state.plan = plan; ls.set("plan", plan);
-    t.done();
+    const n = plan.unparsed?.length ?? 0;
+    setStatus(st, plan.stats.items
+      ? `Letti dal PDF: ${plan.stats.days ? `${plan.stats.days} giorni, ` : ""}${plan.stats.slots} pasti, ${plan.stats.items} alimenti. Controlla e correggi qui sotto${n ? ` (${n} righe non riconosciute sono in fondo)` : ""}.`
+      : "Non ho riconosciuto pasti e grammature in questo PDF: ho creato un piano vuoto da compilare. Il testo letto è in fondo alla pagina.", plan.stats.items ? "ok" : "err");
     render();
-  } catch (e) { t.done(e); }
+  } catch (e) { setStatus(st, pdfError(e), "err"); }
 });
+$("#plan-new").addEventListener("click", async () => {
+  if (state.plan && !confirm("Sostituire il piano attuale con un piano vuoto?")) return;
+  const { emptyPlan } = await import("./pdfplan.js");
+  state.plan = { ...emptyPlan(), loadedAt: new Date().toISOString() }; ls.set("plan", state.plan);
+  setStatus($("#plan-status"), "");
+  render();
+});
+
+const UNITS = ["g", "ml", "pz", "fetta", "cucchiaio", "cucchiaino", "vasetto", "bicchiere", "tazza", "porzione"];
+let editing = null; // "giorno|pasto" in modifica
+const savePlan = () => ls.set("plan", state.plan);
+function ensureSlot(p, key) {
+  if (p.slots.some((s) => s.key === key)) return;
+  const order = ["colazione", "spuntino_mattina", "pranzo", "merenda", "cena", "dopocena"];
+  const def = { colazione: ["Colazione", "07:30"], spuntino_mattina: ["Spuntino mattina", "10:30"], pranzo: ["Pranzo", "13:00"], merenda: ["Merenda", "16:30"], cena: ["Cena", "20:00"], dopocena: ["Dopocena", "22:00"] }[key];
+  p.slots.push({ key, name: def[0], time: def[1] });
+  p.slots.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+}
+const ALL_SLOTS = [["colazione", "Colazione"], ["spuntino_mattina", "Spuntino mattina"], ["pranzo", "Pranzo"], ["merenda", "Merenda"], ["cena", "Cena"], ["dopocena", "Dopocena"]];
+
+function itemView(i) {
+  return `<li><span>${esc(i.food)}${i.note ? ` <small>(${esc(i.note)})</small>` : ""}${i.alternatives?.length ? `<small class="alt">oppure ${i.alternatives.map((a) => esc(`${a.food}${a.qty != null ? ` ${prettyQty(a.qty, a.unit)}` : ""}`)).join(" · ")}</small>` : ""}</span><b>${esc(prettyQty(i.qty, i.unit))}</b></li>`;
+}
+function itemEdit(i, k) {
+  return `<div class="ed-row" data-k="${k}">
+    <input class="ed-food" value="${esc(i.food)}" placeholder="Alimento" aria-label="Alimento">
+    <input class="ed-qty" type="number" step="any" min="0" inputmode="decimal" value="${i.qty ?? ""}" placeholder="q.b." aria-label="Quantità">
+    <input class="ed-unit" list="kb-units" value="${esc(i.unit ?? "")}" placeholder="g" aria-label="Unità">
+    <button type="button" class="icon-btn ed-del" aria-label="Elimina alimento">✕</button>
+  </div>`;
+}
+function mealEditCard(p, wd, m) {
+  return `<div class="kb-card editing" data-slot="${esc(m.slot)}">
+    <div class="kb-head"><b>${esc(slotLabel(p, m.slot))}</b><span class="meta">${esc(slotTime(p, m.slot))}</span></div>
+    <div class="ed-rows">${m.items.map((i, k) => itemEdit(i, k)).join("")}</div>
+    <button type="button" class="ghost ed-add">＋ Alimento</button>
+    <input class="ed-note" value="${esc(m.note ?? "")}" placeholder="Nota del pasto (facoltativa)" aria-label="Nota del pasto">
+    <div class="sec-row">
+      <button type="button" class="primary ed-save">Salva</button>
+      <button type="button" class="ghost ed-cancel">Annulla</button>
+      <button type="button" class="ghost ed-copy" title="Copia questo pasto in tutti i giorni">Copia su tutti i giorni</button>
+      <button type="button" class="ghost danger ed-remove">Elimina pasto</button>
+    </div>
+  </div>`;
+}
+function readEdit(card, m) {
+  const items = [...card.querySelectorAll(".ed-row")].map((r) => {
+    const old = m.items[Number(r.dataset.k)] ?? { note: "", alternatives: [] };
+    const q = r.querySelector(".ed-qty").value.trim();
+    const food = r.querySelector(".ed-food").value.trim();
+    return food ? { ...old, food, qty: q === "" ? null : Number(q), unit: q === "" ? "" : (r.querySelector(".ed-unit").value.trim() || "g"), note: old.note ?? "", alternatives: old.alternatives ?? [] } : null;
+  }).filter(Boolean);
+  return { ...m, items, note: card.querySelector(".ed-note").value.trim() };
+}
 
 function renderPlan() {
   const p = state.plan, el = $("#plan-view");
-  if (!p) { el.innerHTML = `<p class="empty">Nessun piano caricato. Carica il PDF del tuo piano dieta per iniziare.</p>`; return; }
+  if (!p) { el.innerHTML = `<p class="empty">Nessun piano. Carica il PDF del tuo piano dieta oppure crealo a mano.</p>`; return; }
   const wd = Number(ss.get("planDay")) || weekdayOf(isoDate(new Date()));
-  const day = p.days?.find((d) => d.weekday === wd);
+  const day = p.days.find((d) => d.weekday === wd) ?? (p.days[wd - 1] = { weekday: wd, meals: [] });
   const names = ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"];
+  const missing = ALL_SLOTS.filter(([k]) => !day.meals.some((m) => m.slot === k));
   el.innerHTML = `
+    <datalist id="kb-units">${UNITS.map((u) => `<option value="${u}">`).join("")}</datalist>
     <div class="kb-card">
-      <div class="kb-head"><h3>${esc(p.title || "Piano dieta")}</h3>${p.kcal ? `<span class="pill">${esc(Math.round(p.kcal))} kcal/giorno</span>` : ""}</div>
+      <div class="kb-head"><h3>${esc(p.title || "Piano dieta")}</h3><button class="linkbtn" id="plan-rename" type="button">Rinomina</button>${p.kcal ? `<span class="pill">${esc(Math.round(p.kcal))} kcal/giorno</span>` : ""}</div>
       ${p.summary ? `<p>${esc(p.summary)}</p>` : ""}
-      <p class="meta">File: ${esc(p.file ?? "")} · caricato il ${esc(new Date(p.loadedAt ?? Date.now()).toLocaleDateString("it-IT"))}</p>
-      <div class="chips slots">${(p.slots ?? []).map((s) => `<span class="pill">${esc(s.name)} · ${esc(s.time)}</span>`).join("")}</div>
+      <p class="meta">${p.file ? `File: ${esc(p.file)} · letto sul dispositivo il ${esc(new Date(p.loadedAt ?? Date.now()).toLocaleDateString("it-IT"))}` : "Piano inserito a mano"}</p>
+      <div class="slot-times">${p.slots.map((s) => `<label class="pill">${esc(s.name)} <input type="time" data-time="${esc(s.key)}" value="${esc(s.time)}" aria-label="Orario ${esc(s.name)}"></label>`).join("")}</div>
     </div>
     <h2>Menu del piano per giorno</h2>
-    <div class="seg day-seg" id="plan-days">${names.map((n, i) => `<button data-v="${i + 1}" class="${i + 1 === wd ? "on" : ""}">${n}</button>`).join("")}</div>
-    <div class="meal-list">${sortMeals(p, day?.meals ?? []).map((m) => `
-      <div class="kb-card">
-        <div class="kb-head"><b>${esc(slotLabel(p, m.slot))}</b><span class="meta">${esc(slotTime(p, m.slot))}</span></div>
-        <ul class="ing">${m.items.map((i) => `<li><span>${esc(i.food)}${i.note ? ` <small>(${esc(i.note)})</small>` : ""}${i.alternatives?.length ? `<small class="alt">oppure ${i.alternatives.map((a) => esc(`${a.food}${a.qty != null ? ` ${prettyQty(a.qty, a.unit)}` : ""}`)).join(" · ")}</small>` : ""}</span><b>${esc(prettyQty(i.qty, i.unit))}</b></li>`).join("")}</ul>
+    <div class="seg day-seg" id="plan-days">${names.map((n, i) => {
+      const cnt = p.days.find((d) => d.weekday === i + 1)?.meals.length ?? 0;
+      return `<button data-v="${i + 1}" class="${i + 1 === wd ? "on" : ""}${cnt ? "" : " none"}">${n}</button>`;
+    }).join("")}</div>
+    <div class="meal-list" id="plan-meals">${sortMeals(p, day.meals).map((m) => editing === `${wd}|${m.slot}` ? mealEditCard(p, wd, m) : `
+      <div class="kb-card" data-slot="${esc(m.slot)}">
+        <div class="kb-head"><b>${esc(slotLabel(p, m.slot))}</b><span><span class="meta">${esc(slotTime(p, m.slot))}</span> <button class="linkbtn ed-open" type="button">Modifica</button></span></div>
+        <ul class="ing">${m.items.map(itemView).join("") || `<li><span class="meta">Nessun alimento</span></li>`}</ul>
         ${m.note ? `<p class="hint">${esc(m.note)}</p>` : ""}
       </div>`).join("") || `<p class="empty">Nessun pasto per questo giorno.</p>`}</div>
+    <div class="toolbar">
+      ${missing.length ? `<select id="plan-add-slot" aria-label="Pasto da aggiungere"><option value="">＋ Aggiungi pasto…</option>${missing.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select>` : ""}
+      <button class="ghost" id="plan-copy-day" type="button">Copia questo giorno su…</button>
+    </div>
     ${p.equivalences?.length ? `<h2>Equivalenze e sostituzioni</h2><div class="kb-card"><ul class="eq">${p.equivalences.map((e) => `<li><b>${esc(e.group)}</b>: ${e.options.map((o) => esc(`${o.food} ${prettyQty(o.qty, o.unit)}`)).join(" = ")}</li>`).join("")}</ul></div>` : ""}
     ${p.rules?.length ? `<h2>Indicazioni generali</h2><div class="kb-card"><ul class="eq">${p.rules.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></div>` : ""}
+    ${p.unparsed?.length ? `<details class="kb-card unparsed"><summary>Righe del PDF non riconosciute (${p.unparsed.length})</summary><p class="hint">Se contengono alimenti del piano, aggiungili con «Modifica».</p><ul class="eq">${p.unparsed.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>` : ""}
     <button class="ghost danger" id="plan-del">Rimuovi il piano</button>`;
-  el.querySelectorAll("#plan-days button").forEach((b) => b.onclick = () => { ss.set("planDay", b.dataset.v); renderPlan(); });
-  $("#plan-del").onclick = () => { if (confirm("Rimuovere il piano dieta? Menu e liste già preparati restano.")) { state.plan = null; ls.set("plan", null); render(); } };
+
+  el.querySelectorAll("#plan-days button").forEach((b) => b.onclick = () => { editing = null; ss.set("planDay", b.dataset.v); renderPlan(); });
+  el.querySelectorAll("[data-time]").forEach((i) => i.onchange = () => { const s = p.slots.find((x) => x.key === i.dataset.time); if (s && /^\d{2}:\d{2}$/.test(i.value)) { s.time = i.value; savePlan(); } });
+  $("#plan-rename").onclick = () => { const t = prompt("Nome del piano", p.title ?? ""); if (t?.trim()) { p.title = t.trim(); savePlan(); renderPlan(); } };
+  $("#plan-add-slot")?.addEventListener("change", (e) => {
+    const k = e.target.value; if (!k) return;
+    ensureSlot(p, k); day.meals.push({ slot: k, note: "", items: [] }); editing = `${wd}|${k}`; savePlan(); renderPlan();
+  });
+  $("#plan-copy-day").onclick = () => {
+    const ans = prompt("Copiare tutti i pasti di questo giorno su quali giorni? Scrivi i numeri (1 = lunedì … 7 = domenica), es. 2,3,4 oppure «tutti».", "tutti");
+    if (!ans) return;
+    const targets = /tutt/i.test(ans) ? [1, 2, 3, 4, 5, 6, 7] : ans.split(/[^\d]+/).map(Number).filter((n) => n >= 1 && n <= 7);
+    for (const t of targets) if (t !== wd) { const d = p.days.find((x) => x.weekday === t); if (d) d.meals = structuredClone(day.meals); }
+    savePlan(); renderPlan();
+  };
+  for (const card of el.querySelectorAll("#plan-meals .kb-card")) {
+    const m = day.meals.find((x) => x.slot === card.dataset.slot);
+    card.querySelector(".ed-open")?.addEventListener("click", () => { editing = `${wd}|${m.slot}`; renderPlan(); });
+    if (!card.classList.contains("editing")) continue;
+    card.querySelector(".ed-add").onclick = () => {
+      card.querySelector(".ed-rows").insertAdjacentHTML("beforeend", itemEdit({ food: "", qty: null, unit: "g" }, -1));
+      card.querySelector(".ed-row:last-child .ed-food").focus();
+    };
+    card.addEventListener("click", (e) => { if (e.target.closest(".ed-del")) e.target.closest(".ed-row").remove(); });
+    card.querySelector(".ed-save").onclick = () => { Object.assign(m, readEdit(card, m)); editing = null; savePlan(); renderPlan(); };
+    card.querySelector(".ed-cancel").onclick = () => { editing = null; renderPlan(); };
+    card.querySelector(".ed-remove").onclick = () => { if (confirm("Eliminare questo pasto dal giorno?")) { day.meals.splice(day.meals.indexOf(m), 1); editing = null; savePlan(); renderPlan(); } };
+    card.querySelector(".ed-copy").onclick = () => {
+      const v = readEdit(card, m); Object.assign(m, v);
+      for (const d of p.days) { const i = d.meals.findIndex((x) => x.slot === m.slot); if (i >= 0) d.meals[i] = structuredClone(v); else d.meals.push(structuredClone(v)); }
+      editing = null; savePlan(); renderPlan();
+    };
+  }
+  $("#plan-del").onclick = () => { if (confirm("Rimuovere il piano dieta? Menu e liste già preparati restano.")) { state.plan = null; ls.set("plan", null); setStatus($("#plan-status"), ""); render(); } };
 }
 
 // ---------------------------------------------------------------- SETTIMANA
