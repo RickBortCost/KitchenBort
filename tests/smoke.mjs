@@ -76,6 +76,7 @@ await test("senza chiave il caricamento apre le impostazioni; salvataggio chiave
 
 await test("PDF del piano letto da Claude (documento PDF + output strutturato)", async () => {
   await page.setInputFiles("#plan-file", { name: "piano.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") });
+  assert(!(await page.$("#set-dlg[open]")), "chiave non salvata: impostazioni riaperte");
   await page.waitForSelector("#plan-view .ing li");
   const req = requests.at(-1);
   assert(req.messages[0].content[0].type === "document", "PDF non inviato come documento");
