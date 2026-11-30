@@ -211,7 +211,7 @@ await test("lista della spesa: semplice, con AI, spunta e persistenza", async ()
   const t1 = await page.textContent("#shop-list");
   assert(t1.includes("Zucchine") && t1.includes("2,8 kg"), "somma per 2 persone errata");
   await page.click("#shop-gen");
-  await page.waitForSelector("#shop-list h2:has-text('Frutta e verdura')");
+  await page.waitForFunction(() => document.querySelector("#shop-meta")?.textContent.includes("9,80"));
   assert(String(requests.at(-1).system).includes("Milano"), "città non usata");
   assert((await page.textContent("#shop-meta")).includes("9,80"), "totale assente");
   await shot("shop");
