@@ -232,6 +232,38 @@ await test("Oggi mostra i pasti del giorno; tema e larghezza mobile", async () =
   await shot("today");
 });
 
+await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi, spesa per reparto", async () => {
+  const before = requests.length;
+  await page.click("[data-tab=week]");
+  await page.click("#wk-gen-basic");
+  await page.waitForFunction(() => document.querySelector("#wk-meta")?.textContent.includes("ricettario"));
+  const titles = await page.$$eval("#wk-grid .meal-title", (l) => l.map((x) => x.textContent));
+  assert(titles.length >= 6 && titles.every((t) => t.trim()), "titoli dei piatti assenti");
+  assert(titles.some((t) => /forno|piastra|cartoccio|padella|frittata|insalata|zuppa|minestra/i.test(t)), `nessuna preparazione: ${titles.slice(0, 5).join(" | ")}`);
+  await page.click('#wk-grid .wk-day:first-child .meal:has-text("Pranzo")');
+  await page.waitForSelector("#meal-dlg[open] .nutri");
+  assert((await page.textContent("#meal-body .nutri")).includes("kcal"), "valori nutrizionali assenti");
+  assert(await page.$$eval("#meal-body .steps li", (l) => l.length) >= 2, "ricetta assente");
+  await page.click("#mv-sim");
+  await page.waitForSelector("#mv-list .variant");
+  const n = await page.$$eval("#mv-list .variant", (l) => l.length);
+  assert(n >= 3, `pochi piatti simili: ${n}`);
+  assert((await page.textContent("#mv-list")).match(/stessi alimenti|equivalente calcolato|dal tuo piano/), "etichette assenti");
+  await shot("similar");
+  const t = await page.textContent("#mv-list .variant:first-child b");
+  await page.click("#mv-list .variant:first-child [data-use]");
+  await page.waitForFunction((x) => document.querySelector("#meal-body .meal-h")?.textContent === x, t);
+  await page.evaluate(() => document.querySelector("#meal-dlg").close());
+  await page.click("[data-tab=shop]");
+  await page.click("#shop-basic");
+  await page.waitForSelector("#shop-list h2");
+  const sec = await page.$$eval("#shop-list h2", (l) => l.map((x) => x.textContent));
+  assert(sec.includes("Frutta e verdura") && sec.length >= 3, `reparti: ${sec.join(", ")}`);
+  assert((await page.textContent("#shop-list")).includes("×"), "confezioni assenti");
+  await page.click("[data-tab=today]");
+  assert(requests.length === before, "nessuna richiesta a Claude senza AI");
+});
+
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });
 
 await browser.close();

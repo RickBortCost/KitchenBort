@@ -4,6 +4,8 @@ import { mondayOf, weekDates, weekdayOf, basicWeek, aggregate, prettyQty, buildI
 import { extractJson } from "../site/ai.js";
 import { PLAN, weekFor } from "./fixtures.mjs";
 import { parsePlanLines, textToLines, parseItem, groupLines } from "../site/pdfplan.js";
+import { findFood, nutrients, FOODS, GROUPS } from "../site/foods.js";
+import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal } from "../site/chef.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log(`✓ ${name}`); };
@@ -127,6 +129,73 @@ t("tabella settimanale (giorni in colonna)", () => {
   assert.equal(p.days[1].meals.find((m) => m.slot === "pranzo").items[0].food, "Riso");
   assert.equal(p.days[2].meals.find((m) => m.slot === "cena").items[0].unit, "pz");
   assert.equal(p.days[3].meals.length, 1);
+});
+
+t("banca dati: alimenti riconosciuti (il nome più specifico vince)", () => {
+  const k = (s) => findFood(s)?.key;
+  assert.equal(k("Pasta integrale 70 g"), "pasta integrale");
+  assert.equal(k("Riso (o pasta di riso 100%)"), "riso");
+  assert.equal(k("Burro di arachidi 100%"), "burro di arachidi");
+  assert.equal(k("Sgombro (o maccarello) in scatola"), "sgombro in scatola");
+  assert.equal(k("Tonno sott'olio sgocciolato"), "tonno sott'olio");
+  assert.equal(k("Olio d'oliva extrav."), "olio extravergine");
+  assert.equal(k("Fiocchi di mais (cornflakes)"), "cornflakes");
+  assert.equal(k("Frutto fresco"), "frutta fresca");
+  assert.equal(k("Verdura cotta"), "verdura");
+  assert.equal(findFood("Cioccolato fondente"), null);
+  for (const f of FOODS) assert.ok(GROUPS[f.group], `gruppo sconosciuto: ${f.key}`);
+  assert.equal(Math.round(nutrients({ food: "Pasta", qty: 80, unit: "g" }).kcal), 282);
+});
+
+t("sostituzioni: stesso gruppo, grammi ricalcolati, precedenza al piano, preferenze", () => {
+  const o = swapOptions({ food: "Pasta integrale", qty: 70, unit: "g" }, {});
+  assert.ok(o.length >= 3);
+  assert.ok(o.every((x) => findFood(x.food).group === "cereale"), "fuori gruppo");
+  assert.equal(o.find((x) => x.food === "Riso").qty, 60); // 70 g × 66 / 80 carboidrati ≈ 58 → 60
+  const fish = swapOptions({ food: "Merluzzo", qty: 200, unit: "g" }, {});
+  assert.ok(fish.every((x) => findFood(x.food).group === "pesce_bianco"), "il pesce bianco resta pesce bianco");
+  const withPlan = swapOptions({ food: "Pasta", qty: 80, unit: "g" }, { plan: { equivalences: [{ group: "Carboidrati", options: [{ food: "Pasta", qty: 80, unit: "g" }, { food: "Pane", qty: 100, unit: "g" }] }] } });
+  assert.deepEqual([withPlan[0].food, withPlan[0].qty, withPlan[0].source], ["Pane", 100, "equivalenza"]);
+  const noTonno = swapOptions({ food: "Sgombro in scatola", qty: 100, unit: "g" }, { prefs: "niente tonno, grazie" });
+  assert.ok(!noTonno.some((x) => /tonno/i.test(x.food)), "preferenze ignorate");
+  assert.ok(swapOptions({ food: "Olio extravergine", qty: 10, unit: "g" }, {}).length === 0, "l'olio non si sostituisce");
+});
+
+t("ricettario: piatti dagli alimenti del pasto, verdura cruda prima del pasto", () => {
+  const meal = { slot: "pranzo", items: [{ food: "Verdura cruda", qty: 100, unit: "g", note: "prima di pranzo" }, { food: "Olio d'oliva extravergine", qty: 10, unit: "g" }, { food: "Pasta integrale", qty: 70, unit: "g" }, { food: "Piselli in scatola", qty: 100, unit: "g" }] };
+  const d = dishesFor(meal, { month: 11 });
+  assert.equal(d[0].title, "Pasta integrale con piselli");
+  assert.match(d[0].recipe[0], /^Prima del pasto: verdura cruda/);
+  assert.ok(d.some((x) => /^Minestra/.test(x.title)), "minestra invernale assente");
+  assert.ok(!dishesFor(meal, { month: 7 }).some((x) => /^Minestra/.test(x.title)), "minestra in estate");
+  assert.match(dishesFor({ slot: "cena", items: [{ food: "Uova", qty: 2, unit: "pz" }, { food: "Zucchine", qty: 200, unit: "g" }] })[0].title, /Frittata al forno con zucchine/);
+  assert.match(dishesFor({ slot: "colazione", items: [{ food: "Latte", qty: 200, unit: "ml" }, { food: "Fiocchi d'avena", qty: 40, unit: "g" }] })[0].title, /Porridge/);
+});
+
+t("piatti simili e menu della settimana senza AI", () => {
+  const dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+  const w = localWeek(PLAN, dates);
+  assert.equal(w.days.length, 7);
+  assert.ok(w.days.every((d) => d.meals.every((m) => m.title && m.items.length)));
+  const pranzi = new Set(w.days.map((d) => d.meals.find((m) => m.slot === "pranzo").title));
+  assert.ok(pranzi.size >= 2, "nessuna varietà tra i giorni");
+  const cena = w.days[0].meals.find((m) => m.slot === "cena");
+  const sim = similarDishes(cena, { plan: PLAN, weekday: 1, month: 11 });
+  assert.ok(sim.length >= 3);
+  assert.ok(sim.some((v) => v.kind === "piano" && /Merluzzo/.test(v.items.map((i) => i.food).join())), "pasto di un altro giorno assente");
+  for (const v of sim) for (const it of v.items) { const f = findFood(it.food); if (f) assert.ok(["carne_bianca", "pesce_bianco", "verdura", "frutta", "olio"].includes(f.group) || it.food === "Insalata mista", `gruppo inatteso ${it.food}`); }
+});
+
+t("spesa senza AI: reparti, confezioni, voci unite", () => {
+  const sh = organizeLocal([{ food: "Uova", qty: 180, unit: "g", uses: 1 }, { food: "Verdura", qty: 700, unit: "g", uses: 7 }, { food: "Verdura cotta", qty: 700, unit: "g", uses: 7 },
+    { food: "Bevanda vegetale", qty: 2100, unit: "g", uses: 7 }, { food: "Acqua", qty: 2800, unit: "g", uses: 7 }], { month: 11 });
+  const all = sh.sections.flatMap((s) => s.items);
+  assert.equal(all.find((i) => i.name === "Uova").buy, "3 uova (circa 60 g l'una)");
+  assert.equal(all.filter((i) => /^Verdura/.test(i.name)).length, 1);
+  assert.equal(all.find((i) => i.name === "Verdura").need, "1,4 kg");
+  assert.equal(all.find((i) => i.name === "Bevanda vegetale").buy, "3 × brick da 1 l");
+  assert.ok(!all.some((i) => /acqua/i.test(i.name)));
+  assert.equal(sh.sections[0].name, "Frutta e verdura");
 });
 
 console.log(`${n} test superati`);
