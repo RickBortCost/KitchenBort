@@ -67,6 +67,12 @@ await test("primo avvio: scheda Piano, nessun piano", async () => {
 const pdfPage = await browser.newPage();
 const makePdf = async (html) => { await pdfPage.setContent(html); return pdfPage.pdf({ format: "A4", landscape: html.includes("<table") }); };
 const PDF_LIST = await makePdf(PDF_LIST_HTML), PDF_TABLE = await makePdf(PDF_TABLE_HTML);
+// "foto" del piano (immagine PNG) e PDF scansionato (solo immagine, senza testo)
+await pdfPage.setViewportSize({ width: 900, height: 1300 });
+await pdfPage.setContent(PDF_LIST_HTML);
+const PHOTO = await pdfPage.screenshot({ fullPage: true });
+await pdfPage.setContent(`<html><body style="margin:0"><img style="width:100%" src="data:image/png;base64,${PHOTO.toString("base64")}"></body></html>`);
+const PDF_SCAN = await pdfPage.pdf({ format: "A4", printBackground: true });
 await pdfPage.close();
 const planText = () => page.textContent("#plan-view");
 const pickDay = async (n) => { await page.click(`#plan-days button[data-v="${n}"]`); await page.waitForSelector(`#plan-days button[data-v="${n}"].on`); };
@@ -121,14 +127,37 @@ await test("editor del piano: modifica dosi, aggiunge alimento, copia su tutti i
   assert((await planText()).includes("Zucchine"), "modifica non salvata");
 });
 
-await test("crea a mano e piano vuoto da PDF senza testo", async () => {
-  // PDF senza testo (solo grafica): messaggio chiaro, nessun errore
-  const img = await (async () => { const p = await browser.newPage(); await p.setContent('<div style="width:200px;height:200px;background:red"></div>'); const b = await p.pdf(); await p.close(); return b; })();
-  await page.setInputFiles("#plan-file", { name: "scansione.pdf", mimeType: "application/pdf", buffer: img });
-  await page.waitForSelector("#plan-status .err-text");
-  assert((await page.textContent("#plan-status")).includes("testo selezionabile"), "messaggio scansione assente");
-  // il piano precedente resta
-  assert((await planText()).includes("Schema settimanale"), "piano precedente perso");
+const OCR_TIMEOUT = 180000;
+const checkOcrPlan = async (label) => {
+  await page.waitForFunction(() => /Letti|Non ho/.test(document.querySelector("#plan-status")?.textContent ?? ""), null, { timeout: OCR_TIMEOUT });
+  const st = await page.textContent("#plan-status");
+  assert(st.includes("Letti") && st.includes("OCR"), `${label}: ${st}`);
+  assert(requests.length === 0, "nessun file deve passare da Claude");
+  await pickDay(1);
+  const t = await planText();
+  for (const s of ["Latte", "200 ml", "Pasta integrale", "80 g", "Petto di pollo", "150 g"]) assert(t.includes(s), `${label}: manca «${s}»`);
+  await pickDay(2);
+  assert((await planText()).includes("Merluzzo"), `${label}: martedì non letto`);
+};
+
+await test("foto del piano letta con OCR sul dispositivo", async () => {
+  await page.setInputFiles("#plan-img", { name: "foto-piano.png", mimeType: "image/png", buffer: PHOTO });
+  await checkOcrPlan("foto");
+  await shot("ocr");
+});
+
+await test("PDF scansionato (senza testo) letto con OCR", async () => {
+  await page.setInputFiles("#plan-file", { name: "scansione.pdf", mimeType: "application/pdf", buffer: PDF_SCAN });
+  await checkOcrPlan("scansione");
+  assert((await page.textContent("#plan-status")).includes("dal PDF (con OCR)"), "origine OCR non indicata");
+});
+
+await test("immagine senza testo: messaggio chiaro, piano precedente conservato", async () => {
+  const blank = await (async () => { const p = await browser.newPage(); await p.setViewportSize({ width: 400, height: 400 }); await p.setContent('<div style="width:400px;height:400px;background:#fff"></div>'); const b = await p.screenshot(); await p.close(); return b; })();
+  await page.setInputFiles("#plan-img", { name: "vuota.png", mimeType: "image/png", buffer: blank });
+  await page.waitForSelector("#plan-status .err-text", { timeout: OCR_TIMEOUT });
+  assert((await page.textContent("#plan-status")).includes("Non ho riconosciuto testo"), "messaggio assente");
+  assert((await planText()).includes("Merluzzo"), "piano precedente perso");
 });
 
 await test("impostazioni: chiave API e preferenze salvate subito", async () => {
