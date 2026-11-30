@@ -139,60 +139,6 @@ $("#plan-new").addEventListener("click", async () => {
   setStatus($("#plan-status"), "");
   render();
 });
-$("#plan-new").addEventListener("click", async () => {
-  if (state.plan && !confirm("Sostituire il piano attuale con un piano vuoto?")) return;
-  const { emptyPlan } = await import("./pdfplan.js");
-  state.plan = { ...emptyPlan(), loadedAt: new Date().toISOString() }; ls.set("plan", state.plan);
-  setStatus($("#plan-status"), "");
-  render();
-});
-
-const UNITS = ["g", "ml", "pz", "fetta", "cucchiaio", "cucchiaino", "vasetto", "bicchiere", "tazza", "porzione"];
-let editing = null; // "giorno|pasto" in modifica
-const savePlan = () => ls.set("plan", state.plan);
-function ensureSlot(p, key) {
-  if (p.slots.some((s) => s.key === key)) return;
-  const order = ["colazione", "spuntino_mattina", "pranzo", "merenda", "cena", "dopocena"];
-  const def = { colazione: ["Colazione", "07:30"], spuntino_mattina: ["Spuntino mattina", "10:30"], pranzo: ["Pranzo", "13:00"], merenda: ["Merenda", "16:30"], cena: ["Cena", "20:00"], dopocena: ["Dopocena", "22:00"] }[key];
-  p.slots.push({ key, name: def[0], time: def[1] });
-  p.slots.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-}
-const ALL_SLOTS = [["colazione", "Colazione"], ["spuntino_mattina", "Spuntino mattina"], ["pranzo", "Pranzo"], ["merenda", "Merenda"], ["cena", "Cena"], ["dopocena", "Dopocena"]];
-
-function itemView(i) {
-  return `<li><span>${esc(i.food)}${i.note ? ` <small>(${esc(i.note)})</small>` : ""}${i.alternatives?.length ? `<small class="alt">oppure ${i.alternatives.map((a) => esc(`${a.food}${a.qty != null ? ` ${prettyQty(a.qty, a.unit)}` : ""}`)).join(" · ")}</small>` : ""}</span><b>${esc(prettyQty(i.qty, i.unit))}</b></li>`;
-}
-function itemEdit(i, k) {
-  return `<div class="ed-row" data-k="${k}">
-    <input class="ed-food" value="${esc(i.food)}" placeholder="Alimento" aria-label="Alimento">
-    <input class="ed-qty" type="number" step="any" min="0" inputmode="decimal" value="${i.qty ?? ""}" placeholder="q.b." aria-label="Quantità">
-    <input class="ed-unit" list="kb-units" value="${esc(i.unit ?? "")}" placeholder="g" aria-label="Unità">
-    <button type="button" class="icon-btn ed-del" aria-label="Elimina alimento">✕</button>
-  </div>`;
-}
-function mealEditCard(p, wd, m) {
-  return `<div class="kb-card editing" data-slot="${esc(m.slot)}">
-    <div class="kb-head"><b>${esc(slotLabel(p, m.slot))}</b><span class="meta">${esc(slotTime(p, m.slot))}</span></div>
-    <div class="ed-rows">${m.items.map((i, k) => itemEdit(i, k)).join("")}</div>
-    <button type="button" class="ghost ed-add">＋ Alimento</button>
-    <input class="ed-note" value="${esc(m.note ?? "")}" placeholder="Nota del pasto (facoltativa)" aria-label="Nota del pasto">
-    <div class="sec-row">
-      <button type="button" class="primary ed-save">Salva</button>
-      <button type="button" class="ghost ed-cancel">Annulla</button>
-      <button type="button" class="ghost ed-copy" title="Copia questo pasto in tutti i giorni">Copia su tutti i giorni</button>
-      <button type="button" class="ghost danger ed-remove">Elimina pasto</button>
-    </div>
-  </div>`;
-}
-function readEdit(card, m) {
-  const items = [...card.querySelectorAll(".ed-row")].map((r) => {
-    const old = m.items[Number(r.dataset.k)] ?? { note: "", alternatives: [] };
-    const q = r.querySelector(".ed-qty").value.trim();
-    const food = r.querySelector(".ed-food").value.trim();
-    return food ? { ...old, food, qty: q === "" ? null : Number(q), unit: q === "" ? "" : (r.querySelector(".ed-unit").value.trim() || "g"), note: old.note ?? "", alternatives: old.alternatives ?? [] } : null;
-  }).filter(Boolean);
-  return { ...m, items, note: card.querySelector(".ed-note").value.trim() };
-}
 
 const UNITS = ["g", "ml", "pz", "fetta", "cucchiaio", "cucchiaino", "vasetto", "bicchiere", "tazza", "porzione"];
 let editing = null; // "giorno|pasto" in modifica
