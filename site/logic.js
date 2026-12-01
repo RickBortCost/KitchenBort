@@ -101,7 +101,7 @@ export function mealDescription(meal) {
   return lines.join("\n");
 }
 
-export function buildIcs(plan, week, duration = 30) {
+export function buildIcs(plan, week, duration = 30, alarmMin = 0) {
   const zone = tz();
   const now = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//KitchenBort//IT", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:KitchenBort - Pasti", `X-WR-TIMEZONE:${zone}`];
@@ -114,6 +114,7 @@ export function buildIcs(plan, week, duration = 30) {
       `DTEND;TZID=${zone}:${stamp(day.date, t, duration)}`,
       `SUMMARY:${icsEsc(`${slotLabel(plan, meal.slot)}: ${meal.title}`)}`,
       `DESCRIPTION:${icsEsc(mealDescription(meal))}`,
+      ...(alarmMin > 0 ? ["BEGIN:VALARM", "ACTION:DISPLAY", `TRIGGER:-PT${Math.round(alarmMin)}M`, `DESCRIPTION:${icsEsc(`${slotLabel(plan, meal.slot)}: ${meal.title}`)}`, "END:VALARM"] : []),
       "END:VEVENT");
   }
   lines.push("END:VCALENDAR");
@@ -130,4 +131,17 @@ export function gcalUrl(plan, date, meal, duration = 30) {
     details: mealDescription(meal),
   });
   return `https://calendar.google.com/calendar/render?${p}`;
+}
+
+// Promemoria del giorno: pasti con orario futuro, notifica "alarmMin" minuti prima
+export function remindersFor(plan, day, now = new Date(), alarmMin = 10) {
+  if (!day) return [];
+  const out = [];
+  for (const meal of day.meals ?? []) {
+    const [h, m] = slotTime(plan, meal.slot).split(":").map(Number);
+    const at = parseIso(day.date); at.setHours(h, m - alarmMin, 0, 0);
+    if (at > now) out.push({ at, slot: meal.slot, title: `${slotLabel(plan, meal.slot)} alle ${slotTime(plan, meal.slot)}`,
+      body: `${meal.title}\n${(meal.items ?? []).map((i) => `${i.food} ${prettyQty(i.qty, i.unit)}`).join(" · ")}` });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }

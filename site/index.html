@@ -192,6 +192,15 @@
       <label>Preferenze o allergie
         <input type="text" id="set-prefs" placeholder="es. niente coriandolo, cucina veloce">
       </label>
+      <h4>Promemoria dei pasti</h4>
+      <label>Avviso prima del pasto
+        <select id="set-alarm">
+          <option value="0">nessuno</option><option value="5">5 minuti</option><option value="10">10 minuti</option>
+          <option value="15">15 minuti</option><option value="30">30 minuti</option><option value="60">1 ora</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="set-notify"> Notifiche dall'app</label>
+      <p class="hint" id="set-notify-hint">L'avviso viene aggiunto agli eventi esportati nel calendario (.ics): è il modo più affidabile, funziona anche ad app chiusa. Le notifiche dall'app arrivano solo mentre KitchenBort è aperta o in background; su iPhone servono l'app aggiunta alla schermata Home e iOS 16.4 o successivo.</p>
       <h4>Dati</h4>
       <div class="sec-row">
         <button type="button" class="ghost" id="set-export">Esporta backup</button>

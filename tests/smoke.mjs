@@ -355,6 +355,19 @@ await test("diario: pasti segnati in Oggi, aderenza, peso, riepilogo", async () 
   await shot("diary");
 });
 
+await test("promemoria: impostazioni, notifiche autorizzate, avviso nel calendario", async () => {
+  await ctx.grantPermissions(["notifications"]);
+  await page.click("#set-btn");
+  await page.selectOption("#set-alarm", "15");
+  await page.check("#set-notify");
+  await page.click("#set-save");
+  assert(await page.evaluate(() => JSON.parse(localStorage.getItem("kb.settings")).notify === true), "notifiche non salvate");
+  await page.click("[data-tab=week]");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#wk-ics")]);
+  const ics = await readFile(await dl.path(), "utf8");
+  assert(ics.includes("BEGIN:VALARM") && ics.includes("TRIGGER:-PT15M"), "avviso assente nel calendario");
+});
+
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });
 
 await browser.close();

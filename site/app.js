@@ -4,9 +4,9 @@ import { nutrients } from "./foods.js";
 import { SLOTS, parseItem } from "./pdfplan.js";
 import * as Diary from "./diary.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
-  aggregate, prettyQty, buildIcs, gcalUrl } from "./logic.js";
+  aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.6.0";
+export const VERSION = "1.7.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -31,7 +31,7 @@ const state = {
 };
 const settings = () => {
   const s = ls.get("settings", {});
-  return { model: "claude-opus-5-5", people: 1, city: "", store: "", prefs: "", ...s, key: ls.get("key") || ss.get("key") || "" };
+  return { model: "claude-opus-5-5", people: 1, city: "", store: "", prefs: "", alarm: 10, notify: false, ...s, key: ls.get("key") || ss.get("key") || "" };
 };
 const weekKey = () => isoDate(state.monday);
 const curWeek = () => state.weeks[weekKey()] ?? null;
@@ -348,10 +348,10 @@ function download(name, text, type) {
   a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-$("#wk-ics").onclick = () => { const w = curWeek(); if (w) download(`kitchenbort-${weekKey()}.ics`, buildIcs(state.plan, w), "text/calendar"); };
+$("#wk-ics").onclick = () => { const w = curWeek(); if (w) download(`kitchenbort-${weekKey()}.ics`, buildIcs(state.plan, w, 30, settings().alarm), "text/calendar"); };
 $("#wk-gcal").onclick = () => {
   const w = curWeek(); if (!w) return;
-  download(`kitchenbort-${weekKey()}.ics`, buildIcs(state.plan, w), "text/calendar");
+  download(`kitchenbort-${weekKey()}.ics`, buildIcs(state.plan, w, 30, settings().alarm), "text/calendar");
   if (confirm("Ho scaricato il file .ics della settimana. Aprire Google Calendar per importarlo (Impostazioni → Importa)?"))
     window.open("https://calendar.google.com/calendar/r/settings/export", "_blank", "noopener");
 };
@@ -592,6 +592,7 @@ function openSettings(msg) {
   $("#set-key").value = s.key; $("#set-persist").checked = !!ls.get("key");
   $("#set-model").value = s.model; $("#set-people").value = s.people;
   $("#set-city").value = s.city; $("#set-store").value = s.store; $("#set-prefs").value = s.prefs;
+  $("#set-alarm").value = String(s.alarm); $("#set-notify").checked = !!s.notify && notifyAllowed();
   if (msg) $("#set-key").placeholder = msg;
   $("#set-dlg").showModal();
 }
@@ -603,7 +604,9 @@ $("#set-form").addEventListener("submit", (ev) => {
   ls.set("key", null); ss.set("key", null);
   if (key) { if ($("#set-persist").checked) ls.set("key", key); else ss.set("key", key); }
   ls.set("settings", { model: $("#set-model").value, people: Math.min(12, Math.max(1, Number($("#set-people").value) || 1)),
-    city: $("#set-city").value.trim(), store: $("#set-store").value.trim(), prefs: $("#set-prefs").value.trim() });
+    city: $("#set-city").value.trim(), store: $("#set-store").value.trim(), prefs: $("#set-prefs").value.trim(),
+    alarm: Number($("#set-alarm").value) || 0, notify: $("#set-notify").checked });
+  scheduleReminders();
   render();
 });
 $("#set-export").onclick = () => download(`kitchenbort-backup-${isoDate(new Date())}.json`,
@@ -626,6 +629,33 @@ $("#set-wipe").onclick = () => {
   $("#set-dlg").close(); render();
 };
 
+// ---------------------------------------------------------------- promemoria (notifiche dall'app)
+const notifyAllowed = () => "Notification" in window && Notification.permission === "granted";
+let reminderTimers = [];
+async function showReminder(r) {
+  const opts = { body: r.body, tag: `kb-${r.slot}`, icon: "icon-192.png", badge: "icon-192.png" };
+  try { const reg = await navigator.serviceWorker?.getRegistration(); if (reg) { await reg.showNotification(r.title, opts); return; } } catch {}
+  try { new Notification(r.title, opts); } catch {}
+}
+function scheduleReminders() {
+  reminderTimers.forEach(clearTimeout); reminderTimers = [];
+  const s = settings();
+  if (!s.notify || !notifyAllowed() || !state.plan) return;
+  const today = isoDate(new Date());
+  const day = state.weeks[isoDate(mondayOf())]?.days.find((d) => d.date === today);
+  for (const r of remindersFor(state.plan, day, new Date(), s.alarm || 0)) {
+    const ms = r.at - Date.now();
+    if (ms < 2 ** 31 - 1) reminderTimers.push(setTimeout(() => showReminder(r), ms));
+  }
+}
+$("#set-notify").addEventListener("change", async (e) => {
+  if (!e.target.checked) return;
+  if (!("Notification" in window)) { alert("Questo browser non supporta le notifiche. Usa l'avviso nel calendario (.ics)."); e.target.checked = false; return; }
+  const p = await Notification.requestPermission();
+  if (p !== "granted") { alert("Notifiche non autorizzate: puoi attivarle dalle impostazioni del browser. L'avviso nel calendario funziona comunque."); e.target.checked = false; }
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleReminders(); });
+
 // ---------------------------------------------------------------- avvio
 function render() {
   // la lista della spesa segnala se il menu è cambiato dopo la sua creazione
@@ -644,3 +674,4 @@ const updOnline = () => document.body.classList.toggle("offline", !navigator.onL
 addEventListener("online", updOnline); addEventListener("offline", updOnline); updOnline();
 showTab(ss.get("tab") || (state.plan ? "today" : "plan"));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+scheduleReminders();
