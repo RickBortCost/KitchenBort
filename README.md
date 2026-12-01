@@ -22,9 +22,13 @@ In **Impostazioni** (ingranaggio in alto) inserisci una chiave API Anthropic (co
 
 Nelle impostazioni indichi anche le persone a tavola (le dosi della lista della spesa vengono moltiplicate), la città e il supermercato preferito (per prezzi e formati) e preferenze o allergie.
 
+## Sincronizzazione tra dispositivi
+
+In **Impostazioni → Sincronizza tra dispositivi** tocca «Attiva su questo dispositivo»: compare una chiave (es. `ABCDE-FGHJK-…`) da inserire sugli altri dispositivi con «Ho già una chiave». Piano, menu, spesa, dispensa, diario e preferenze restano allineati (all'apertura, dopo ogni modifica e ogni 2 minuti); la chiave API Anthropic solo se lo scegli. I dati vengono compressi e cifrati sul dispositivo (AES-256-GCM con chiave derivata dalla chiave di sincronizzazione): il server, lo stesso contenitore cifrato di BortEconomy su Cloudflare, non può leggerli. Le modifiche fatte su due dispositivi si uniscono dato per dato (diario per giorno, menu per settimana).
+
 ## Privacy
 
-Piano, menu, liste e impostazioni restano nel `localStorage` del browser. PDF e immagini non lasciano mai il dispositivo e non vengono salvati; a Claude arriva solo il piano già estratto (pasti, dosi, equivalenze, regole) quando chiedi menu, varianti o spesa. Il sito ha una Content Security Policy che permette connessioni solo verso l'API di Claude.
+Piano, menu, liste e impostazioni restano nel `localStorage` del browser. PDF e immagini non lasciano mai il dispositivo e non vengono salvati; a Claude arriva solo il piano già estratto (pasti, dosi, equivalenze, regole) quando chiedi menu, varianti o spesa. Il sito ha una Content Security Policy che permette connessioni solo verso l'API di Claude e il server di sincronizzazione (dati cifrati).
 
 Le indicazioni del tuo dietista prevalgono sempre sui suggerimenti dell'app.
 

@@ -6,6 +6,7 @@ import { PLAN, weekFor } from "./fixtures.mjs";
 import { parsePlanLines, textToLines, parseItem, groupLines } from "../site/pdfplan.js";
 import { findFood, nutrients, FOODS, GROUPS } from "../site/foods.js";
 import * as Diary from "../site/diary.js";
+import * as Sync from "../site/sync.js";
 import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
 
 let n = 0;
@@ -281,6 +282,36 @@ t("promemoria: avviso negli eventi .ics e notifiche del giorno", () => {
   assert.deepEqual(r.map((x) => [x.slot, x.at.getHours(), x.at.getMinutes()]), [["pranzo", 12, 50], ["cena", 19, 50]]);
   assert.match(r[0].title, /^Pranzo alle 13:00/);
   assert.match(r[0].body, /Pasta integrale 80 g/);
+});
+
+// test asincroni (crittografia)
+const ta = async (name, fn) => { await fn(); n++; console.log(`✓ ${name}`); };
+await ta("sincronizzazione: chiave, cifratura compressa, unione dato per dato", async () => {
+  const k = Sync.newKey();
+  assert.ok(Sync.validKey(k) && /^[A-Z2-9]{5}(-[A-Z2-9]{5}){4}$/.test(k));
+  assert.ok(!Sync.validKey("ABCDE-12345"));
+  const a = await Sync.derive(k), b = await Sync.derive(k.toLowerCase().replace(/-/g, " "));
+  assert.equal(a.id, b.id);
+  assert.match(a.id, /^[a-f0-9]{64}$/);
+  const doc = { plan: { t: 5, v: PLAN }, weeks: { t: 1, v: { "2026-11-30": weekFor(["2026-11-30"]) } } };
+  const box = await Sync.seal(doc, a.key);
+  assert.ok(box.ct.startsWith("z:"), "dati non compressi");
+  assert.ok(!box.ct.includes("Pasta"), "dati in chiaro");
+  assert.deepEqual(await Sync.unseal(box, b.key), doc);
+  await assert.rejects(Sync.unseal(box, (await Sync.derive(Sync.newKey())).key));
+  // unione: sezioni per ora di modifica, diario per giorno, menu per settimana
+  const local = { plan: { t: 10, v: "A" }, diary: { t: 3, v: { "2026-12-01": { t: 5, weight: 70 }, "2026-12-02": { t: 9, weight: 71 } } },
+    weeks: { t: 2, v: { w1: { createdAt: "2026-11-01" }, w2: { createdAt: "2026-11-08", changedAt: "2026-11-10" } } } };
+  const remote = { plan: { t: 20, v: "B" }, diary: { t: 4, v: { "2026-12-01": { t: 8, weight: 69 }, "2026-12-03": { t: 1, weight: 72 } } },
+    weeks: { t: 3, v: { w1: { createdAt: "2026-11-05" }, w2: { createdAt: "2026-11-08" } } }, pantry: { t: 1, v: { olio: {} } } };
+  const m = Sync.merge(local, remote);
+  assert.equal(m.doc.plan.v, "B");
+  assert.deepEqual(Object.keys(m.doc.diary.v).sort(), ["2026-12-01", "2026-12-02", "2026-12-03"]);
+  assert.equal(m.doc.diary.v["2026-12-01"].weight, 69);
+  assert.equal(m.doc.weeks.v.w1.createdAt, "2026-11-05");
+  assert.equal(m.doc.weeks.v.w2.changedAt, "2026-11-10");
+  assert.ok(m.doc.pantry && m.pull && m.push);
+  assert.deepEqual([Sync.merge(m.doc, m.doc).pull, Sync.merge(m.doc, m.doc).push], [false, false]);
 });
 
 console.log(`${n} test superati`);

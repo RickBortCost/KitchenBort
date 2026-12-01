@@ -52,6 +52,17 @@ await ctx.route("https://api.anthropic.com/**", async (route) => {
   else text = "?";
   await route.fulfill({ status: 200, headers: { "content-type": "text/event-stream", ...CORS }, body: sse(text) });
 });
+// server di sincronizzazione simulato (contenitori cifrati in memoria)
+const syncStore = new Map();
+const syncRoute = async (route) => {
+  const req = route.request(), id = new URL(req.url()).pathname.split("/").pop();
+  const h = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, DELETE, OPTIONS", "access-control-allow-headers": "content-type", "content-type": "application/json" };
+  if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: h });
+  if (req.method() === "GET") return syncStore.has(id) ? route.fulfill({ status: 200, headers: h, body: syncStore.get(id) }) : route.fulfill({ status: 404, headers: h, body: '{"error":"Nessun dato"}' });
+  if (req.method() === "PUT") { const box = JSON.parse(req.postData()).box; syncStore.set(id, JSON.stringify({ box, updated: new Date().toISOString() })); return route.fulfill({ status: 200, headers: h, body: '{"ok":true}' }); }
+  syncStore.delete(id); return route.fulfill({ status: 200, headers: h, body: '{"ok":true}' });
+};
+await ctx.route("https://borteconomy.pages.dev/api/sync/**", syncRoute);
 page = await ctx.newPage();
 page.setDefaultTimeout(10000);
 const errors = [];
@@ -366,6 +377,43 @@ await test("promemoria: impostazioni, notifiche autorizzate, avviso nel calendar
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#wk-ics")]);
   const ics = await readFile(await dl.path(), "utf8");
   assert(ics.includes("BEGIN:VALARM") && ics.includes("TRIGGER:-PT15M"), "avviso assente nel calendario");
+});
+
+await test("sincronizzazione cifrata tra due dispositivi", async () => {
+  // dispositivo A: attiva e ottiene la chiave
+  await page.click("#set-btn");
+  await page.click("#sync-new");
+  await page.waitForFunction(() => document.querySelector("#sync-status")?.textContent.includes("ultima sincronizzazione"), null, { timeout: 20000 });
+  const key = await page.evaluate(() => localStorage.getItem("kb.synckey"));
+  await page.click("#set-dlg .actions .ghost");
+  assert(syncStore.size === 1, "nessun dato sul server");
+  const stored = [...syncStore.values()][0];
+  assert(!stored.includes("Schema") && !stored.includes("Pasta") && !stored.includes("sk-ant"), "dati in chiaro sul server");
+  // dispositivo B: nuovo browser, collega con la chiave e riceve il piano
+  const ctx2 = await browser.newContext({ ...devices["iPhone 13"] });
+  await ctx2.route("https://borteconomy.pages.dev/api/sync/**", syncRoute);
+  const p2 = await ctx2.newPage();
+  p2.on("dialog", (d) => d.type() === "prompt" ? d.accept(key) : d.accept());
+  await p2.goto(BASE);
+  await p2.click("#set-btn");
+  await p2.click("#sync-link");
+  await p2.waitForFunction(() => !!localStorage.getItem("kb.plan"), null, { timeout: 20000 });
+  const planA = await page.evaluate(() => JSON.parse(localStorage.getItem("kb.plan")).title);
+  assert(await p2.evaluate(() => JSON.parse(localStorage.getItem("kb.plan")).title) === planA, "piano non ricevuto");
+  assert(await p2.evaluate(() => !localStorage.getItem("kb.key")), "la chiave API non deve sincronizzarsi senza consenso");
+  // B registra un peso: arriva su A
+  await p2.click("#set-dlg .actions .ghost");
+  await p2.click("[data-tab=diary]");
+  await p2.fill("#dy-wkg", "71.8");
+  await p2.click("#dy-wform button");
+  await p2.waitForTimeout(3500);
+  await p2.evaluate(() => document.querySelector("#sync-now").click());
+  await p2.waitForTimeout(1500);
+  await page.click("#set-btn");
+  await page.click("#sync-now");
+  await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem("kb.diary") ?? "{}")).some((d) => d.weight === 71.8), null, { timeout: 20000 });
+  await page.click("#set-dlg .actions .ghost");
+  await ctx2.close();
 });
 
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });

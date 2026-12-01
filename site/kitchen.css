@@ -142,3 +142,7 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 .dy-meal small.meta { display: block; overflow-wrap: anywhere; }
 .dy-note { display: block; color: var(--star); }
 .dy-day.is-today { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+
+/* sincronizzazione */
+.sync-key { margin: 6px 0; }
+.sync-key code { font-size: 15px; font-weight: 700; letter-spacing: .04em; background: var(--chip); padding: 4px 8px; border-radius: 8px; user-select: all; }
