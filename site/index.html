@@ -77,6 +77,20 @@
         <span class="meta" id="today-kcal"></span>
       </div>
       <div id="today-list" class="meal-list"></div>
+      <div class="kb-card tip-card" id="tip-card">
+        <div class="kb-head"><b>💡 Lo sapevi?</b><button class="linkbtn" id="tip-next" type="button">Un'altra</button></div>
+        <p class="tip-title" id="tip-title"></p>
+        <p id="tip-body"></p>
+        <p class="meta">Fonte: <a id="tip-src" target="_blank" rel="noopener noreferrer"></a></p>
+      </div>
+      <section class="news-box" id="news-box" hidden>
+        <div class="kb-head"><h2 class="h-icon">📰 Cibo e salute: notizie</h2>
+          <div class="seg" id="news-lang"><button data-v="it" class="on">Italiano</button><button data-v="all">Tutte</button><button data-v="en">English</button></div></div>
+        <p class="meta" id="news-meta"></p>
+        <ul class="news nw-list" id="news-list"></ul>
+        <button class="more" id="news-more" hidden>Mostra altre</button>
+        <p class="hint">Solo da enti e riviste scientifiche (ISS, Ministero della Salute, CREA, EFSA, OMS, AIRC, Fondazione Veronesi, SINU, Harvard, NIH, BMJ, Lancet, Nature, FAO). Un singolo studio non è un'indicazione per la tua dieta: per cambiamenti parla con il tuo dietista.</p>
+      </section>
     </section>
 
     <!-- SETTIMANA -->

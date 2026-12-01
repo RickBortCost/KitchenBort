@@ -190,3 +190,10 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 .pal-pick button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .pal-pick i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
 
+
+/* nozioni e notizie */
+.tip-card { border-left: 4px solid var(--accent); margin-top: 16px; }
+.tip-title { font-weight: 700; margin: 2px 0 4px; }
+.news-box { margin-top: 18px; }
+.news-box .kb-head h2 { margin: 6px 0; }
+.news-box .news li a { overflow-wrap: anywhere; }

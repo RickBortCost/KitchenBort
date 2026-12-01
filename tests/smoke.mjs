@@ -481,6 +481,26 @@ await test("colori: palette scelta nelle impostazioni e pallini dei gruppi di al
   await page.click("#set-dlg .actions .ghost");
 });
 
+await test("nozione del giorno con fonte e notizie selezionate", async () => {
+  await ctx.route("**/data/news.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ updated: "2026-12-01T05:00:00Z", items: [
+    { title: "Dieta mediterranea, cinque consigli per mangiare bene anche quando si ha poco tempo", url: "https://news.google.com/rss/articles/a", source: "Istituto Superiore di Sanità", host: "iss.it", date: "2026-11-16T10:00:00Z", lang: "it" },
+    { title: "Diet and cancer: food additives, coffee, and alcohol", url: "https://news.google.com/rss/articles/b", source: "NIH", host: "nih.gov", date: "2026-11-30T10:00:00Z", lang: "en" },
+  ] }) }));
+  await page.reload();
+  await page.click("[data-tab=today]");
+  await page.waitForFunction(() => document.querySelector("#tip-title")?.textContent.length > 5);
+  const src = await page.getAttribute("#tip-src", "href");
+  assert(/^https:\/\/(www\.who\.int|www\.crea\.gov\.it|www\.efsa\.europa\.eu|nutritionsource\.hsph\.harvard\.edu|www\.wcrf\.org)\//.test(src), `fonte non ammessa: ${src}`);
+  const first = await page.textContent("#tip-title");
+  await page.click("#tip-next");
+  await page.waitForFunction((f) => document.querySelector("#tip-title").textContent !== f, first, { timeout: 5000 });
+  await page.waitForSelector("#news-box:not([hidden]) #news-list li");
+  assert(await page.$$eval("#news-list li", (l) => l.length) === 1, "predefinite in italiano");
+  await page.click('#news-lang [data-v="all"]');
+  assert(await page.$$eval("#news-list li", (l) => l.length) === 2, "tutte le notizie");
+  await page.unroute("**/data/news.json");
+});
+
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });
 
 await browser.close();

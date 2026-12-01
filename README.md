@@ -16,6 +16,8 @@ Web app (anche mobile, installabile come PWA) con la stessa interfaccia di [Bort
 - **Preparazioni anticipate**: dal menu della settimana, cosa cucinare la domenica (per lunedì–mercoledì) e il mercoledì sera (per giovedì–domenica): cereali da cuocere in una volta, verdure da cuocere, sacchetti di frutta a guscio già pesati, pesce e carne da porzionare e congelare.
 - **Diario**: ogni pasto si segna come fatto, saltato o sostituito (con nota) da Oggi o dal dettaglio del pasto. La scheda Diario mostra l'aderenza al piano della settimana, il peso con il grafico dell'andamento, il riepilogo da condividere con il dietista e l'esportazione CSV delle ultime 4 settimane.
 - **Oggi**: i pasti del giorno, con i pulsanti del diario.
+- **Lo sapevi?**: una nozione al giorno su alimentazione e salute, presa da raccomandazioni ufficiali (OMS, CREA, EFSA, Harvard T.H. Chan, WCRF) con il link alla fonte.
+- **Notizie su cibo e salute**: aggiornate ogni giorno dal workflow di pubblicazione (`scripts/fetch-news.mjs`), solo da enti e riviste scientifiche (ISS, Ministero della Salute, CREA, EFSA, OMS, AIRC, Fondazione Veronesi, SINU, Humanitas, Harvard, NIH, BMJ, Lancet, Nature, FAO) e solo su temi di nutrizione e salute; ultimi 6 mesi, in italiano e in inglese.
 - **Colori**: cinque palette (Indaco come BortEconomy, Salvia, Pomodoro, Mare, Melanzana) in Impostazioni, in chiaro e in scuro; un pallino colorato per gruppo di alimenti (cereali, proteine, legumi, verdure, frutta, latte e yogurt, grassi).
 - Tema chiaro/scuro, uso offline dei dati salvati, backup e ripristino in JSON.
 
