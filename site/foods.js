@@ -206,6 +206,8 @@ export function findFood(name) {
   if (cache.has(n)) return cache.get(n);
   let hit = null;
   for (const [a, f] of INDEX) if (n.includes(` ${a} `) || n.includes(` ${a}/`) || n.includes(`/${a} `)) { hit = f; break; }
+  // testo da OCR con spazi persi o in più ("FruttaA Guscio"): confronto senza spazi, solo per nomi lunghi
+  if (!hit) { const ns = n.replace(/\s+/g, ""); for (const [a, f] of INDEX) { const as = a.replace(/\s+/g, ""); if (as.length >= 7 && ns.includes(as)) { hit = f; break; } } }
   cache.set(n, hit);
   return hit;
 }

@@ -69,3 +69,32 @@ export const PDF_TABLE_HTML = `<html><body style="font-family:Arial;font-size:9p
 <tr><td><b>Pranzo</b></td>${D.map((d, i) => `<td>${i % 2 ? "Riso" : "Pasta"} 80 g</td>`).join("")}</tr>
 <tr><td><b>Cena</b></td>${D.map((d, i) => `<td>${["Pollo", "Pesce", "Uova", "Tacchino", "Legumi", "Formaggio", "Pizza"][i]} ${[150, 200, 2, 150, 120, 60, 1][i]} ${[2, 6].includes(i) ? "pz" : "g"}</td>`).join("")}</tr>
 </table></body></html>`;
+
+// ---------------------------------------------------------------- schema settimanale "a colonne" (pasti dentro le colonne dei giorni)
+const CENE = ["Merluzzo 200g", "Tacchino 150g", "Uova 120g", "Ceci In Scatola 150g", "Salmone 150g", "Tonno Sott'Olio, Sgocciolato 80g", "Pollo 150g"];
+const ACTS = ["Corsa", "Pausa", "Nuoto", "Pausa", "Corsa", "Camminata", "Pausa"];
+export const SCHEMA_DAYS = D.map((day, i) => ({
+  day, act: ACTS[i],
+  pre_colazione: ["Acqua Pre-Colazione 300g"],
+  colazione: ["Yogurt Greco 150g", i % 2 ? "Fiocchi Di Mais (Cornflakes) 30g" : "Fette Biscottate Integrali 30g"],
+  spuntino_mattina: ["Frutto Fresco 150g"],
+  pre_pranzo: ["Verdura Cruda 100g"],
+  pranzo: ["Olio D'Oliva Extrav. 10g", "Sugo/Condimento Di Verdure 100g", i % 2 ? "Riso (O Pasta Di Riso 100%) 80g" : "Pasta Integrale 70g", ...(i === 1 ? ["Sgombro O Maccarello In Scatola 100g"] : [])],
+  merenda: ["Frutta A Guscio 20g"],
+  cena: ["Olio D'Oliva Extrav. 10g", CENE[i]],
+}));
+const SECTIONS = [["pre_colazione", "Prima di Colazione.."], ["colazione", "Colazione"], ["spuntino_mattina", "Spuntino"], ["pre_pranzo", "Prima di Pranzo.."], ["pranzo", "Pranzo"], ["merenda", "Merenda"], ["cena", "Cena"], ["act", "Attività fisica"]];
+export const SCHEMA_HTML = `<html><head><style>
+body{font-family:Arial,sans-serif;margin:16px;background:#fff;color:#000}
+h1{text-align:center;font-size:20px;font-style:italic;text-decoration:underline;background:#c6efce;width:40%;margin:0 auto 12px;padding:6px}
+table{border-collapse:separate;border-spacing:6px 0;table-layout:fixed;width:1280px;font-size:12.5px}
+th{background:#d9d9d9;border:1px solid #888;padding:3px;font-size:12.5px}
+td.h{background:#c6efce;border:1px solid #2e7d32;font-weight:bold;padding:3px 5px}
+td.a{background:#d9d9d9;font-weight:bold;padding:3px 5px}
+td.i{vertical-align:top;padding:4px 5px 10px}
+td.i div{margin:2px 0 4px;padding-left:13px;text-indent:-13px}
+</style></head><body><h1>Schema Riassuntivo</h1><table>
+<tr>${D.map((d) => `<th>${d}</th>`).join("")}</tr>
+${SECTIONS.map(([k, name]) => `<tr>${SCHEMA_DAYS.map(() => `<td class="${k === "act" ? "a" : "h"}">${name}</td>`).join("")}</tr>
+<tr>${SCHEMA_DAYS.map((d) => `<td class="i">${k === "act" ? d.act : d[k].map((t) => `<div>▶ ${t}</div>`).join("")}</td>`).join("")}</tr>`).join("\n")}
+</table></body></html>`;

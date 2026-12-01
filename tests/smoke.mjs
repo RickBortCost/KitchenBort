@@ -3,7 +3,9 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { chromium, devices } from "playwright";
-import { weekFor, VARIANTS, SHOPPING, sse, PDF_LIST_HTML, PDF_TABLE_HTML } from "./fixtures.mjs";
+import { weekFor, VARIANTS, SHOPPING, sse, PDF_LIST_HTML, PDF_TABLE_HTML, SCHEMA_HTML, SCHEMA_DAYS } from "./fixtures.mjs";
+import { parseItem } from "../site/pdfplan.js";
+import { findFood } from "../site/foods.js";
 
 const ROOT = "site";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2", ".mjs": "text/javascript" };
@@ -73,6 +75,11 @@ await pdfPage.setContent(PDF_LIST_HTML);
 const PHOTO = await pdfPage.screenshot({ fullPage: true });
 await pdfPage.setContent(`<html><body style="margin:0"><img style="width:100%" src="data:image/png;base64,${PHOTO.toString("base64")}"></body></html>`);
 const PDF_SCAN = await pdfPage.pdf({ format: "A4", printBackground: true });
+// schema "a colonne" come PDF (testo) e come foto (OCR)
+await pdfPage.setViewportSize({ width: 1320, height: 900 });
+await pdfPage.setContent(SCHEMA_HTML);
+const SCHEMA_PNG = await pdfPage.screenshot({ fullPage: true });
+const SCHEMA_PDF = await pdfPage.pdf({ width: "1400px", height: "1000px", printBackground: true });
 await pdfPage.close();
 const planText = () => page.textContent("#plan-view");
 const pickDay = async (n) => { await page.click(`#plan-days button[data-v="${n}"]`); await page.waitForSelector(`#plan-days button[data-v="${n}"].on`); };
@@ -160,6 +167,42 @@ await test("immagine senza testo: messaggio chiaro, piano precedente conservato"
   assert((await planText()).includes("Merluzzo"), "piano precedente perso");
 });
 
+// confronto del piano letto con lo schema: alimenti (riconosciuti dalla banca dati) e quantità, cella per cella
+async function checkSchema(label, maxMiss) {
+  await page.waitForFunction(() => /Letti|Non ho/.test(document.querySelector("#plan-status")?.textContent ?? "") && !document.querySelector("#plan-status .spin"), null, { timeout: OCR_TIMEOUT });
+  const plan = await page.evaluate(() => JSON.parse(localStorage.getItem("kb.plan")));
+  const key = (f) => findFood(f)?.key ?? f.toLowerCase();
+  const miss = [];
+  let tot = 0;
+  SCHEMA_DAYS.forEach((d, i) => {
+    const got = plan.days.find((x) => x.weekday === i + 1);
+    for (const slot of ["pre_colazione", "colazione", "spuntino_mattina", "pre_pranzo", "pranzo", "merenda", "cena"]) {
+      const g = got?.meals.find((m) => m.slot === slot)?.items ?? [];
+      d[slot].forEach((t, j) => { tot++; const x = parseItem(t), y = g[j]; if (!y || key(y.food) !== key(x.food) || y.qty !== x.qty) miss.push(`${d.day} ${slot}: ${x.food} ${x.qty} → ${y ? `${y.food} ${y.qty}` : "—"}`); });
+      if (g.length > d[slot].length) miss.push(`${d.day} ${slot}: in più ${g.slice(d[slot].length).map((y) => y.food).join(", ")}`);
+    }
+    tot++; if ((plan.activities?.[i + 1] ?? "") !== d.act) miss.push(`${d.day} attività: ${plan.activities?.[i + 1]}`);
+  });
+  console.log(`    ${label}: ${tot - miss.length}/${tot} corretti`);
+  assert(miss.length <= maxMiss, `${label}: ${miss.length} differenze: ${miss.slice(0, 4).join(" | ")}`);
+  assert(requests.length === 0, "nessun file deve passare da Claude");
+}
+
+await test("schema a colonne (pasti dentro i giorni) da PDF: lettura esatta", async () => {
+  await page.setInputFiles("#plan-file", { name: "schema.pdf", mimeType: "application/pdf", buffer: SCHEMA_PDF });
+  await checkSchema("PDF", 0);
+  await pickDay(2);
+  const t = await planText();
+  assert(t.includes("Prima di colazione") && t.includes("Prima di pranzo"), "pasti «prima di» assenti");
+  assert(await page.inputValue("#plan-act") === "Pausa", "attività del giorno assente nel piano");
+});
+
+await test("schema a colonne da foto: OCR con intestazioni e celle a capo", async () => {
+  await page.setInputFiles("#plan-img", { name: "schema.png", mimeType: "image/png", buffer: SCHEMA_PNG });
+  await checkSchema("foto", 3);
+  await shot("schema");
+});
+
 await test("impostazioni: chiave API e preferenze salvate subito", async () => {
   await page.click("#set-btn");
   await page.fill("#set-key", "sk-ant-test");
@@ -240,7 +283,7 @@ await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi
   const titles = await page.$$eval("#wk-grid .meal-title", (l) => l.map((x) => x.textContent));
   assert(titles.length >= 6 && titles.every((t) => t.trim()), "titoli dei piatti assenti");
   assert(titles.some((t) => /forno|piastra|cartoccio|padella|frittata|insalata|zuppa|minestra/i.test(t)), `nessuna preparazione: ${titles.slice(0, 5).join(" | ")}`);
-  await page.click('#wk-grid .wk-day:first-child .meal:has-text("Pranzo")');
+  await page.locator("#wk-grid .wk-day:first-child .meal").filter({ has: page.locator(".meal-slot", { hasText: /^Pranzo/ }) }).click();
   await page.waitForSelector("#meal-dlg[open] .nutri");
   assert((await page.textContent("#meal-body .nutri")).includes("kcal"), "valori nutrizionali assenti");
   assert(await page.$$eval("#meal-body .steps li", (l) => l.length) >= 2, "ricetta assente");

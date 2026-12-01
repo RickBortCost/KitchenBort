@@ -1,6 +1,6 @@
 {
   "name": "kitchenbort",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Piano dieta in menu settimanale con ricette, varianti e lista della spesa, con Claude",
   "type": "module",

@@ -53,7 +53,7 @@ async function imageToCanvas(file) {
   try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
   catch { throw new Error(`Formato immagine non supportato da questo browser (${file.name}). Usa JPEG o PNG.`); }
   const big = Math.max(bmp.width, bmp.height);
-  const scale = big > 2600 ? 2600 / big : big < 1400 ? 1400 / big : 1;
+  const scale = big > 3000 ? 3000 / big : big < 2400 ? 2400 / big : 1;
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
   const ctx = canvas.getContext("2d");
@@ -65,6 +65,27 @@ async function imageToCanvas(file) {
 }
 
 let ocrWorker = null, ocrLogger = null;
+// parole delle intestazioni (giorni, pasti, attività) da recuperare con il secondo passaggio
+const HEAD_WORD = /^(luned[iì]|marted[iì]|mercoled[iì]|gioved[iì]|venerd[iì]|sabato|domenica|prima|di|del|della|colazione|spuntino|pranzo|merenda|cena|dopocena|attivit[aà]|fisica|snack)[.:]*$/i;
+const HEAD_THRESHOLD = Number(globalThis.KB_OCR_THRESHOLD ?? 110);
+async function ocrWords(image, opts) {
+  const { data } = await ocrWorker.recognize(image, {}, { blocks: true, text: false });
+  const out = [];
+  for (const b of data.blocks ?? []) for (const par of b.paragraphs ?? []) for (const l of par.lines ?? []) {
+    const lh = Math.max(8, l.bbox.y1 - l.bbox.y0);
+    const words = l.words ?? [];
+    words.forEach((w, wi) => out.push({ w, line: l, lh, next: words[wi + 1]?.text ?? "", ...opts }));
+  }
+  return out;
+}
+function binarize(canvas, thr) {
+  const c = document.createElement("canvas"); c.width = canvas.width; c.height = canvas.height;
+  const x = c.getContext("2d"); x.drawImage(canvas, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < d.data.length; i += 4) { const v = (d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11) < thr ? 0 : 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; }
+  x.putImageData(d, 0, 0);
+  return c;
+}
 async function ocrLines(image, page, onProgress) {
   ocrLogger = onProgress;
   if (!ocrWorker) {
@@ -77,19 +98,39 @@ async function ocrLines(image, page, onProgress) {
     });
     await ocrWorker.setParameters({ preserve_interword_spaces: "1", user_defined_dpi: "300" });
   }
-  const { data } = await ocrWorker.recognize(image, {}, { blocks: true, text: false });
+  // 1° passaggio (scala di grigi): alimenti e quantità; 2° (bianco e nero): intestazioni su sfondo colorato
+  const main = await ocrWords(image, { pass: 1 });
   const items = [];
-  for (const b of data.blocks ?? []) for (const par of b.paragraphs ?? []) for (const l of par.lines ?? []) {
-    const lh = Math.max(8, l.bbox.y1 - l.bbox.y0);
-    for (const w of l.words ?? []) {
-      if (!w.text?.trim() || w.confidence < 30) continue;
-      items.push({ str: fixOcr(w.text), x: w.bbox.x0, y: -l.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: Math.min(lh, Math.max(8, w.bbox.y1 - w.bbox.y0)) });
+  const push = (w, l, lh) => items.push({ str: fixOcr(w.text), x: w.bbox.x0, y: -l.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: Math.min(lh, Math.max(8, w.bbox.y1 - w.bbox.y0)) });
+  for (const { w, line: l, lh, next } of main) {
+    if (!w.text?.trim()) continue;
+    // parole poco sicure scartate, salvo le quantità ("100g")
+    if (w.confidence < 30 && !(w.confidence >= 10 && /^\d+[.,]?\d*\s*(g|gr|ml|kg|%)?\.?$/i.test(fixOcr(w.text)))) continue;
+    // triangolini/elenchi puntati letti come lettere ("PD", "Pb", "»") davanti a un nome che inizia con maiuscola
+    if (/^[PDBbpIl|>»›▶)(\]\[]{1,2}$/.test(w.text) && /^[A-ZÀ-Ü]/.test(next)) continue;
+    push(w, l, lh);
+  }
+  if (typeof document !== "undefined" && image.getContext) {
+    const box = (w) => w.bbox;
+    const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    const taken = main.filter(({ w }) => w.text?.trim() && w.confidence >= 30).map(({ w }) => box(w));
+    for (const { w, line: l, lh } of await ocrWords(binarize(image, HEAD_THRESHOLD), { pass: 2 })) {
+      if (w.confidence < 40 || taken.some((b) => overlaps(b, box(w)))) continue;
+      const q = fixOcr(w.text ?? "");
+      // quantità non lette nel primo passaggio ("200g")
+      if (/^\d{1,4}(g|ml|kg)\.?$/i.test(q) && w.confidence >= 55) { push({ ...w, text: q }, l, lh); continue; }
+      const t = w.text?.replace(/^[^a-zà-ü]+|[^a-zà-ü.:]+$/gi, "");
+      if (!t || !HEAD_WORD.test(t)) continue;
+      push({ ...w, text: t }, l, lh);
     }
   }
   return groupLines(items, page);
 }
 // Errori tipici dell'OCR nei numeri: "8O g" → "80 g", "l50" → "150"
 export function fixOcr(t) {
+  // "408" → "40g", "1008" → "100g", "78" → "7g": unità "g" letta come "8" in fondo a una quantità
+  const g8 = t.match(/^(\d{1,3})[89]\.?$/);
+  if (g8 && t.length >= 2) { const r = Number(g8[1]); if (r > 0 && (r % 5 === 0 || r < 10)) return `${r}g`; }
   return /\d/.test(t) && /^[0-9OoIl|,.]+(g|gr|ml|kg|cl|dl|l)?\.?$/.test(t) ? t.replace(/[Oo](?=[0-9OoIl|,.]*(g|gr|ml|kg|cl|dl|l)?\.?$)/g, "0").replace(/[Il|](?=.*\d|[0-9])/g, "1") : t;
 }
 async function ocrDone() { const w = ocrWorker; ocrWorker = null; ocrLogger = null; await w?.terminate().catch(() => {}); }
@@ -110,36 +151,44 @@ export function groupLines(items, page = 1) {
     for (const it of its) {
       const gap = prevEnd == null ? Infinity : it.x - prevEnd;
       const cell = cells.at(-1);
-      if (cell && gap < r.h * 1.6) cell.text += (gap > r.h * 0.12 && !cell.text.endsWith(" ") && !it.str.startsWith(" ") ? " " : "") + it.str;
-      else cells.push({ x: it.x, text: it.str });
-      prevEnd = it.x + (it.w || it.str.length * r.h * 0.5);
+      const end = it.x + (it.w || it.str.length * r.h * 0.5);
+      if (cell && gap < r.h * 1.6) { cell.text += (gap > r.h * 0.12 && !cell.text.endsWith(" ") && !it.str.startsWith(" ") ? " " : "") + it.str; cell.x2 = end; }
+      else cells.push({ x: it.x, x2: end, text: it.str });
+      prevEnd = end;
     }
     for (const c of cells) c.text = c.text.replace(/\s+/g, " ").trim();
-    return { page, y: r.y, cells: cells.filter((c) => c.text), text: cells.map((c) => c.text).join("  ").replace(/\s+/g, " ").trim() };
+    return { page, y: r.y, h: r.h, items: its, cells: cells.filter((c) => c.text), text: cells.map((c) => c.text).join("  ").replace(/\s+/g, " ").trim() };
   }).filter((l) => l.text);
 }
 
 // ---------------------------------------------------------------- vocabolario
 const DAY_RE = [[/^luned[iì]/i, 1], [/^marted[iì]/i, 2], [/^mercoled[iì]/i, 3], [/^gioved[iì]/i, 4], [/^venerd[iì]/i, 5], [/^sabato/i, 6], [/^domenica/i, 7]];
 export const SLOTS = [
+  { key: "pre_colazione", name: "Prima di colazione", time: "07:00" },
   { key: "colazione", name: "Colazione", time: "07:30" },
   { key: "spuntino_mattina", name: "Spuntino mattina", time: "10:30" },
+  { key: "pre_pranzo", name: "Prima di pranzo", time: "12:45" },
   { key: "pranzo", name: "Pranzo", time: "13:00" },
   { key: "merenda", name: "Merenda", time: "16:30" },
+  { key: "pre_cena", name: "Prima di cena", time: "19:45" },
   { key: "cena", name: "Cena", time: "20:00" },
   { key: "dopocena", name: "Dopocena", time: "22:00" },
 ];
 const SLOT_ORDER = SLOTS.map((s) => s.key);
 const MEAL_RE = [
+  ["pre_colazione", /^prima\s*(di|della|del)\s*colazione\b|^pre[\s-]?colazione\b|^di\s+colazione\b/i],
+  ["pre_pranzo", /^prima\s*(di|del)\s*pranzo\b|^pre[\s-]?pranzo\b|^di\s+pranzo\b/i],
+  ["pre_cena", /^prima\s*(di|della)\s*cena\b|^pre[\s-]?cena\b|^di\s+cena\b/i],
   ["dopocena", /^dopo[\s-]?cena\b/i],
-  ["colazione", /^(prima\s+)?colazione\b/i],
+  ["colazione", /^(prima\s+)?co[l1t]azione\b/i],
   ["spuntino_mattina", /^(spuntino|snack)\s+(di\s+|del(la)?\s+)?(met[aà]['’\s]*)?mattin[ao]|^(spuntino|snack)\s+mattutino|^met[aà]\s+mattina/i],
   ["merenda", /^merenda\b|^(spuntino|snack)\s+(di\s+|del\s+)?(met[aà]['’\s]*)?pomerig|^(spuntino|snack)\s+pomeridiano|^met[aà]\s+pomeriggio/i],
   ["pranzo", /^pranzo\b/i],
   ["cena", /^cena\b/i],
   ["spuntino", /^(spuntino|snack|spezza[\s-]?fame)\b/i],
 ];
-const BULLET = /^[\s•●◦▪■□\-–—*·>]+|^\d{1,2}[.)]\s+(?=\D)/;
+const BULLET = /^[\s•●◦▪■□\-–—*·>»›▶►▸▹▷➤✓✔]+|^\d{1,2}[.)]\s+(?=\D)/;
+const ACT_RE = /^(attivit[aà]\s+fisica|attivit[aà]\s+motoria|allenamento|esercizio\s+fisico|sport)\b[\s.:\-–]*/i;
 const OPTION_RE = /^(opzione|alternativa|menu|menù|variante|proposta|scelta)\s*(n[°.]?\s*)?([0-9]+|[a-e]\b|uno|due|tre|quattro)\b[\s:.)-]*/i;
 const EQ_RE = /^(tabella\s+(delle\s+)?)?(equivalenz|sostituzion|scambi|alternative\s+alimentari|gruppi\s+(alimentari|di\s+alimenti)|lista\s+(di\s+)?sostituzion)/i;
 const RULES_RE = /^(indicazioni|consigli|note|raccomandazion|regole|avvertenz|norme|suggeriment|informazioni|istruzioni)/i;
@@ -155,11 +204,14 @@ const UNIT_NORM = [
   [/^porzion[ei]$/, "porzione", 1], [/^manciat[ae]$/, "manciata", 1],
 ];
 const num = (s) => Number(String(s).replace(",", "."));
+const QB_RE = /(?<![\wà-ü])(q\.?\s?b\.?|quanto basta|a piacere|a volont[aà]|libera?)(?![\wà-ü])/i;
+export const hasQty = (t) => new RegExp(`(^|[^\\d])${QTY}\\s*${UNIT}\\b|^\\s*\\d+\\s+\\D`, "i").test(t);
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const dayOf = (t) => { const s = t.replace(BULLET, "").trim(); for (const [re, n] of DAY_RE) if (re.test(s)) return n; const g = s.match(/^(?:giorno\s*(\d)|(\d)\s*°?\s*giorno)\b/i); return g ? Number(g[1] ?? g[2]) : null; };
 export function mealOf(t) {
-  const s = t.replace(BULLET, "").trim();
+  const s = t.replace(BULLET, "").replace(/^[^a-zà-ü]+/i, "").trim();
+  if (/^prima\s*di\b[\s.]*$/i.test(s)) return { key: "pre", rest: "" };
   for (const [k, re] of MEAL_RE) { const m = s.match(re); if (m) return { key: k, rest: s.slice(m[0].length) }; }
   return null;
 }
@@ -197,21 +249,28 @@ export function parseItem(seg) {
   } else food = s;
   if (qb.test(food)) { food = food.replace(qb, " "); if (qty == null) note = note || "a piacere"; }
   food = cleanFood(food);
-  if (!food || !/[a-zà-ü]/i.test(food) || food.length > 90) return null;
+  if (!food || !/[a-zà-ü]{2}/i.test(food) || food.length < 3 || food.length > 90) return null;
   if (unit === "pz" && /^(uov[ao]|frutt[oi])$/i.test(food)) unit = "pz";
   return { food: cap(food), qty: qty != null && isFinite(qty) ? Math.round(qty * 100) / 100 : null, unit: qty == null ? "" : unit, note, alternatives: [] };
 }
 
 // Una riga può contenere più alimenti ("pasta 80 g + zucchine 200 g") e alternative ("oppure", "o", "/")
 export function parseItems(text) {
-  let s = text.replace(BULLET, "").trim();
+  let s = text.replace(BULLET, "").replace(/^(PD|PB|Pb|pb|Db|DB|BP|bP|DP|P|D|b|I|l|\|)\s+(?=[A-ZÀ-Üa-zà-ü][a-zà-ü])/, "").trim();
   let isAlt = false;
   const altStart = s.match(/^(oppure|in\s+alternativa(\s+a)?|alternativa|o\s+(?=\d)|o\s+(?=[a-zà-ü]))[\s:,]*/i);
   if (altStart) { isAlt = true; s = s.slice(altStart[0].length); }
-  const segs = s.split(/\s+\+\s+|\s*;\s*|\s*,\s*(?=[^,]*\d)(?![^()]*\))|\s+e\s+(?=\d)|\s+più\s+(?=\d)/i).filter((x) => x.trim());
+  const raw = s.split(/\s+\+\s+|\s*;\s*|\s*,\s*(?=[^,]*\d)(?![^()]*\))|\s+e\s+(?=\d)|\s+più\s+(?=\d)/i).filter((x) => x.trim());
+  // un pezzo senza quantità si unisce al successivo ("Tonno sott'olio, sgocciolato 100 g")
+  const segs = [];
+  let carry = "";
+  for (const x of raw) { const t = carry ? `${carry}, ${x}` : x; if (!hasQty(t) && !QB_RE.test(t) && raw.indexOf(x) < raw.length - 1) carry = t; else { segs.push(t); carry = ""; } }
+  if (carry) segs.push(carry);
   const items = [];
   for (const seg of segs) {
-    const alts = seg.split(/\s+oppure\s+|\s+o\s+(?=\d)|\s+o\s+(?=[a-zà-ü][^\d]*\d)|\s*\/\s*(?=[a-zà-ü])/i).map(parseItem).filter(Boolean);
+    let alts = seg.split(/\s+oppure\s+|\s+o\s+(?=\d)|\s+o\s+(?=[a-zà-ü][^\d]*\d)|\s+\/\s+(?=[a-zà-ü])/i).map(parseItem).filter(Boolean);
+    // "Sgombro o maccarello in scatola 100 g": la prima parte senza quantità fa parte del nome
+    if (alts.length > 1 && alts[0].qty == null && alts.some((a) => a.qty != null)) alts = [parseItem(seg)].filter(Boolean);
     if (!alts.length) continue;
     const [main, ...rest] = alts;
     main.alternatives = rest.map(({ food, qty, unit }) => ({ food, qty, unit }));
@@ -248,7 +307,11 @@ export function parsePlanLines(lines, fileName = "") {
     if (newOption || !opts.length) opts.push([]);
     return opts.at(-1);
   };
-  const resolveSpuntino = (k) => k !== "spuntino" ? k : (!lastSlotKey || SLOT_ORDER.indexOf(lastSlotKey) < SLOT_ORDER.indexOf("pranzo") ? "spuntino_mattina" : "merenda");
+  const resolveSpuntino = (k) => {
+    const li = lastSlotKey ? SLOT_ORDER.indexOf(lastSlotKey) : -1;
+    if (k === "pre") return li < 0 ? "pre_colazione" : li < SLOT_ORDER.indexOf("pranzo") ? "pre_pranzo" : "pre_cena";
+    return k !== "spuntino" ? k : (li < SLOT_ORDER.indexOf("pranzo") ? "spuntino_mattina" : "merenda");
+  };
   const addItems = (list, text, raw) => {
     const r = parseItems(text);
     if (!r.items.length) return false;
@@ -267,6 +330,96 @@ export function parsePlanLines(lines, fileName = "") {
     if (time && !times[k]) times[k] = time;
   };
 
+  // ---- tabelle: colonne ricavate dai centri delle intestazioni; ogni frammento di testo va nella colonna in cui cade
+  const activities = {};
+  function makeTable(kind, heads) {
+    let cols = heads.map((c) => ({ key: c.key, c: (c.x + c.x2) / 2 })).sort((a, b) => a.c - b.c);
+    // giorni non letti nell'intestazione (es. Mercoledì): colonne ricostruite dalla spaziatura delle altre
+    if (kind === "days" && cols.length >= 3 && cols.every((c, i) => !i || c.key > cols[i - 1].key)) {
+      const n = cols.length, mk = cols.reduce((a, c) => a + c.key, 0) / n, mc = cols.reduce((a, c) => a + c.c, 0) / n;
+      const b = cols.reduce((a, c) => a + (c.key - mk) * (c.c - mc), 0) / cols.reduce((a, c) => a + (c.key - mk) ** 2, 0);
+      const lo = cols[0].key, hi = cols.at(-1).key;
+      if (b > 0 && hi - lo + 1 > n) cols = Array.from({ length: hi - lo + 1 }, (_, i) => cols.find((c) => c.key === lo + i) ?? { key: lo + i, c: mc + b * (lo + i - mk) });
+    }
+    const w = cols.length > 1 ? (cols.at(-1).c - cols[0].c) / (cols.length - 1) : 200;
+    const bounds = cols.map((c, i) => i ? (cols[i - 1].c + c.c) / 2 : c.c - w / 2);
+    return { kind, cols, bounds, w, colSlot: {}, slot: null, day: null, pending: {} };
+  }
+  function splitRow(L) {
+    const label = [], body = new Map();
+    for (const it of L.items ?? []) {
+      const cx = it.x + (it.w || it.str.length * (L.h || 10) * 0.5) / 2;
+      let i = -1;
+      for (let k = 0; k < table.bounds.length; k++) if (cx >= table.bounds[k]) i = k;
+      const arr = i < 0 ? label : (body.get(i) ?? body.set(i, []).get(i));
+      arr.push(it);
+    }
+    const join = (its) => { let t = "", end = null; for (const it of its.sort((a, b) => a.x - b.x)) { const gap = end == null ? 0 : it.x - end; t += (t && gap > (it.h || 10) * 0.12 && !t.endsWith(" ") && !it.str.startsWith(" ") ? " " : "") + it.str; end = it.x + (it.w || 0); } return t.replace(/\s+/g, " ").trim(); };
+    return { label: join(label), cols: [...body].map(([i, its]) => [i, join(its)]).filter(([, t]) => t) };
+  }
+  const listFor = (d, k) => { if (!byDay.has(d)) byDay.set(d, new Map()); const m = byDay.get(d); if (!m.has(k)) m.set(k, []); return m.get(k); };
+  const JOINS = /(\b(di|del|della|dei|delle|e|o|con|in|al|alla|allo|ai|alle|da|su|per)|[,(/\-])\s*$/i;
+  function flushCol(i) {
+    const p = table?.pending[i]; if (!p) return;
+    table.pending[i] = null;
+    addItems(listFor(p.d, p.k), p.t);
+  }
+  function flushTable() { if (table) for (const i of Object.keys(table.pending)) flushCol(i); }
+  function cellItem(i, d, k, t) {
+    if (k === "attivita") { activities[d] = activities[d] ? `${activities[d]} ${t}` : t.replace(BULLET, ""); return; }
+    const p = table.pending[i];
+    if (p && p.d === d && p.k === k) {
+      // riga che continua quella sopra nella stessa cella (nome lungo andato a capo)
+      if (/^\s*[\d(]/.test(t) || JOINS.test(p.t) || /^[a-zà-ü]/.test(t.replace(BULLET, ""))) t = `${p.t} ${t.replace(BULLET, "")}`;
+      else flushCol(i);
+      table.pending[i] = null;
+    } else if (p) flushCol(i);
+    if (!hasQty(t) && !QB_RE.test(t)) { table.pending[i] = { d, k, t }; return; }
+    addItems(listFor(d, k), t);
+  }
+  function tableRow(L) {
+    const { label, cols } = splitRow(L);
+    if (!label && !cols.length) return false;
+    if (label) {
+      if (table.kind === "days") {
+        const m = mealOf(label), a = ACT_RE.test(label);
+        if (m || a) { flushTable(); table.slot = a ? "attivita" : resolveSpuntino(m.key); table.colSlot = {}; lastSlotKey = table.slot; const t = label.match(TIME_RE); if (m && t && !times[table.slot]) times[table.slot] = `${t[1].padStart(2, "0")}:${t[2]}`; }
+      } else { const d = dayOf(label); if (d) { flushTable(); table.day = d; } }
+    }
+    // riga di intestazioni dentro le colonne ("Colazione" in ogni giorno, "Attività fisica")
+    const heads = cols.map(([i, t]) => [i, ACT_RE.test(t) && t.replace(ACT_RE, "").length < 3 ? "attivita" : (() => { const m = mealOf(t); return m && m.rest.replace(/[.\s:]/g, "").length < 3 ? m.key : null; })()]);
+    const nHeads = heads.filter(([, k]) => k).length;
+    if (table.kind === "days" && nHeads && nHeads >= Math.max(1, cols.length / 2)) {
+      const resolved = [];
+      for (const [i, k] of heads) if (k) {
+        flushCol(i);
+        const prev = table.colSlot[i], pi = prev ? SLOT_ORDER.indexOf(prev) : -1;
+        table.colSlot[i] = k === "attivita" ? k : k === "spuntino" ? (pi < SLOT_ORDER.indexOf("pranzo") ? "spuntino_mattina" : "merenda")
+          : k === "pre" ? (pi < 0 ? "pre_colazione" : pi < SLOT_ORDER.indexOf("pranzo") ? "pre_pranzo" : "pre_cena") : k;
+        resolved.push(table.colSlot[i]);
+      }
+      // la tabella è allineata: le colonne senza intestazione in questa riga passano allo stesso pasto
+      const count = {}; for (const k of resolved) count[k] = (count[k] ?? 0) + 1;
+      const dom = Object.entries(count).sort((a, b) => b[1] - a[1])[0]?.[0];
+      const di = dom === "attivita" ? 99 : SLOT_ORDER.indexOf(dom);
+      if (dom && count[dom] >= 2) for (let i = 0; i < table.cols.length; i++) {
+        if (heads.some(([j, k]) => j === i && k)) continue;
+        const cur = table.colSlot[i], ci = cur === "attivita" ? 99 : cur ? SLOT_ORDER.indexOf(cur) : -1;
+        if (ci < di) { flushCol(i); table.colSlot[i] = dom; }
+      }
+      return true;
+    }
+    let used = !!label;
+    for (const [i, t] of cols) {
+      const d = table.kind === "days" ? table.cols[i].key : table.day;
+      const k = table.kind === "days" ? (table.colSlot[i] ?? table.slot) : table.cols[i].key;
+      if (!d || !k) continue;
+      cellItem(i, d, k, t);
+      used = true;
+    }
+    return used;
+  }
+
   for (let li = 0; li < lines.length; li++) {
     const L = lines[li];
     const text = L.text.replace(/\s+/g, " ").trim();
@@ -274,38 +427,20 @@ export function parsePlanLines(lines, fileName = "") {
     if (kcal == null) { const k = text.match(/(\d{3,4}(?:[.,]\d)?)\s*(kcal|calorie|cal)\b/i); if (k) kcal = Math.round(num(k[1])); }
 
     // intestazione di tabella: almeno 3 celle con nomi di giorno (o di pasto)
-    const dayCells = L.cells.map((c) => ({ x: c.x, key: dayOf(c.text) })).filter((c) => c.key);
-    const mealCells = L.cells.map((c) => ({ x: c.x, key: mealOf(c.text)?.key })).filter((c) => c.key);
+    const dayCells = L.cells.map((c) => ({ x: c.x, x2: c.x2 ?? c.x, key: dayOf(c.text), short: c.text.replace(BULLET, "").length < 25 })).filter((c) => c.key && c.short);
+    const mealCells = L.cells.map((c) => ({ x: c.x, x2: c.x2 ?? c.x, key: mealOf(c.text)?.key })).filter((c) => c.key);
     if (dayCells.length >= 3 && dayCells.length >= L.cells.length - 1) {
-      table = { kind: "days", cols: dayCells, labelX: Math.min(...dayCells.map((c) => c.x)) }; mode = "menu"; slot = null; continue;
+      flushTable(); table = makeTable("days", dayCells); mode = "menu"; slot = null; continue;
     }
-    if (mealCells.length >= 3 && mealCells.length >= L.cells.length - 1) {
-      table = { kind: "meals", cols: mealCells.map((c) => ({ ...c, key: resolveSpuntinoTable(c.key, mealCells) })), labelX: Math.min(...mealCells.map((c) => c.x)) }; mode = "menu"; continue;
+    if (mealCells.length >= 3 && mealCells.length >= L.cells.length - 1 && !(table?.kind === "days")) {
+      flushTable(); table = makeTable("meals", mealCells.map((c) => ({ ...c, key: resolveSpuntinoTable(c.key, mealCells) }))); mode = "menu"; continue;
+    }
+    if (!table && mealCells.length >= 3 && mealCells.length >= L.cells.length - 1 && new Set(mealCells.map((c) => c.key)).size === 1) {
+      table = makeTable("days", mealCells.slice(0, 7).map((c, i) => ({ ...c, key: i + 1 })));
     }
     if (table) {
-      const colOf = (x) => table.cols.reduce((best, c) => Math.abs(c.x - x) < Math.abs(best.x - x) ? c : best);
-      const width = (table.cols.at(-1).x - table.cols[0].x) / Math.max(1, table.cols.length - 1);
-      const label = L.cells.filter((c) => c.x < table.labelX - width * 0.5);
-      const body = L.cells.filter((c) => c.x >= table.labelX - width * 0.5);
-      if (EQ_RE.test(text) || RULES_RE.test(text)) table = null;
-      else if (body.length || label.length) {
-        if (label.length) {
-          const lt = label.map((c) => c.text).join(" ");
-          if (table.kind === "days") { const m = mealOf(lt); if (m) { slot = resolveSpuntino(m.key); lastSlotKey = slot; const t = lt.match(TIME_RE); if (t && !times[slot]) times[slot] = `${t[1].padStart(2, "0")}:${t[2]}`; } }
-          else { const d = dayOf(lt); if (d) day = d; }
-        }
-        let used = false;
-        for (const c of body) {
-          const col = colOf(c.x);
-          const d = table.kind === "days" ? col.key : day;
-          const k = table.kind === "days" ? slot : col.key;
-          if (!d || !k) continue;
-          if (!byDay.has(d)) byDay.set(d, new Map());
-          const m = byDay.get(d); if (!m.has(k)) m.set(k, []);
-          used = addItems(m.get(k), c.text) || used;
-        }
-        if (used || label.length) continue;
-      }
+      if (EQ_RE.test(text) || RULES_RE.test(text)) { flushTable(); table = null; }
+      else if (tableRow(L)) continue;
     }
 
     const d = dayOf(text);
@@ -315,6 +450,13 @@ export function parsePlanLines(lines, fileName = "") {
       const m = rest && mealOf(rest); if (m) { openSlot(m.key); addItems(items, m.rest); }
       continue;
     }
+    if (ACT_RE.test(text) && text.length < 80) {
+      const rest = text.replace(ACT_RE, "").trim();
+      if (rest && day) activities[day] = rest;
+      mode = rest ? mode : "act"; slot = null; items = null;
+      continue;
+    }
+    if (mode === "act" && day && !mealOf(text) && !dayOf(text)) { activities[day] = activities[day] ? `${activities[day]} ${text}` : text; continue; }
     const meal = mealOf(text);
     if (meal && (meal.rest.length < 3 || /^[\s(]*(ore|h\.?|\d{1,2}[:.]\d{2})|^\s*[:\-–(]/i.test(meal.rest) || parseItems(meal.rest).items.some((i) => i.qty != null))) {
       const t = text.match(TIME_RE);
@@ -337,10 +479,12 @@ export function parsePlanLines(lines, fileName = "") {
     if (items && addItems(items, text)) continue;
     // continuazione di una nota dell'alimento precedente ("a crudo", "cotto al vapore")
     if (items?.length && /^[a-zà-ü(]/.test(text) && text.length < 60) { const p = items.at(-1); p.note = p.note ? `${p.note} ${text}` : text; continue; }
+    if (text.length < 90 && /\b(piano|schema|dieta|alimentare|menu|menù|programma)\b/i.test(text) && !/^(piano|schema|dieta|programma)\b/i.test(title)) { if (title) unparsed.push(title); title = text.replace(/\s*\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\s*/, " ").trim(); continue; }
     if (!title && text.length < 90 && !/\d{2}[/.]\d{2}[/.]\d{2,4}/.test(text)) { title = text; continue; }
     unparsed.push(text);
   }
 
+  flushTable();
   // slot presenti, nell'ordine standard
   const used = new Set([...generic.keys(), ...[...byDay.values()].flatMap((m) => [...m.keys()])]);
   const slots = SLOTS.filter((s) => used.has(s.key)).map((s) => ({ ...s, time: times[s.key] ?? s.time }));
@@ -356,11 +500,22 @@ export function parsePlanLines(lines, fileName = "") {
     days.push({ weekday: wd, meals });
   }
   const nItems = days.reduce((a, d) => a + d.meals.reduce((b, m) => b + m.items.length, 0), 0);
+  // quantità non lette (OCR): segnalate, con il valore dello stesso alimento negli altri giorni come promemoria
+  const norm = (f) => f.toLowerCase().replace(/[^a-zà-ü]+/g, " ").trim();
+  let missingQty = 0;
+  for (const d of days) for (const m of d.meals) for (const it of m.items) {
+    if (it.qty != null || /piacere|q\.?b|volont/i.test(it.note)) continue;
+    const same = days.flatMap((x) => x.meals.filter((y) => y.slot === m.slot).flatMap((y) => y.items)).filter((y) => y.qty != null && norm(y.food) === norm(it.food));
+    if (!same.length) continue;
+    const vals = [...new Set(same.map((y) => `${y.qty} ${y.unit}`))].join(" o ");
+    it.note = `quantità non letta: controlla (negli altri giorni ${vals})${it.note ? `; ${it.note}` : ""}`;
+    missingQty++;
+  }
   return {
     title: title || fileName.replace(/\.pdf$/i, "") || "Piano dieta",
     summary: byDay.size ? `Piano con menu per giorno della settimana (${byDay.size} giorni nel documento).` : slots.length ? "Piano con lo stesso schema ogni giorno; le opzioni alternative sono distribuite sulla settimana." : "",
-    kcal, slots, days, equivalences, rules, unparsed,
-    stats: { days: byDay.size, slots: slots.length, items: nItems },
+    kcal, slots, days, equivalences, rules, unparsed, activities,
+    stats: { days: byDay.size, slots: slots.length, items: nItems, missingQty },
   };
 }
 function resolveSpuntinoTable(k, cells) {
@@ -376,4 +531,7 @@ export function emptyPlan() {
 }
 
 // Testo (righe) → righe per i test e per incollare un testo
-export const textToLines = (text) => text.split(/\r?\n/).map((t) => ({ page: 1, y: 0, text: t.trim(), cells: t.split(/\s{3,}|\t+/).map((c, i) => ({ x: i * 100, text: c.trim() })).filter((c) => c.text) })).filter((l) => l.text);
+export const textToLines = (text) => text.split(/\r?\n/).map((t) => {
+  const cells = t.split(/\s{3,}|\t+/).map((c, i) => ({ x: i * 200, x2: i * 200 + c.trim().length * 5, text: c.trim() })).filter((c) => c.text);
+  return { page: 1, y: 0, h: 10, text: t.trim(), cells, items: cells.map((c) => ({ str: c.text, x: c.x, w: c.x2 - c.x, h: 10 })) };
+}).filter((l) => l.text);
