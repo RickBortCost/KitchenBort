@@ -331,7 +331,7 @@ export function organizeLocal(items0, { month = new Date().getMonth() + 1 } = {}
     } else if (f?.season && f.season.length < 12 && !inSeason(f, month)) note = "fuori stagione: valuta il surgelato o un'alternativa";
     if (f && ["pesce_bianco", "pesce_azzurro", "molluschi", "carne_bianca", "carne_rossa"].includes(f.group)) note = note || "fresco: acquista per i primi giorni, oppure surgelato";
     if (!sections.has(sec)) sections.set(sec, []);
-    sections.get(sec).push({ name: it.food, need, buy, price_eur: null, note: [note, it.uses > 1 ? `in ${it.uses} pasti` : ""].filter(Boolean).join(" · ") });
+    sections.get(sec).push({ name: it.food, need, buy, price_eur: null, qty: it.qty, unit: it.unit, note: [note, it.note, it.uses > 1 ? `in ${it.uses} pasti` : ""].filter(Boolean).join(" · ") });
   }
   if (items.some((i) => findFood(i.food)?.group === "verdura")) tips.push("Verdure: compra quelle più delicate (insalata, zucchine) per i primi giorni e quelle che si conservano (carote, cavoli, zucca) per fine settimana.");
   if (items.some((i) => ["pesce_bianco", "pesce_azzurro"].includes(findFood(i.food)?.group))) tips.push("Pesce fresco: da consumare entro 1–2 giorni; per il resto della settimana usa il surgelato.");
@@ -340,4 +340,65 @@ export function organizeLocal(items0, { month = new Date().getMonth() + 1 } = {}
     sections: [...sections].sort((a, b) => SECTION_ORDER.indexOf(a[0]) - SECTION_ORDER.indexOf(b[0])).map(([name, its]) => ({ name, items: its.sort((a, b) => a.name.localeCompare(b.name, "it")) })),
     total: null, tips, sources: [],
   };
+}
+
+// ---------------------------------------------------------------- dispensa
+// pantry: { chiave: { food, qty, unit } }; qty null = "sempre in casa" (copre qualsiasi quantità)
+export const displayName = (food) => { const f = findFood(food); return f?.generic ? cap(f.key) : food; };
+export const pantryKey = (food) => findFood(food)?.key ?? clean(food).toLowerCase();
+export function applyPantry(items, pantry = {}) {
+  const left = [], covered = [];
+  const avail = Object.fromEntries(Object.entries(pantry).map(([k, v]) => [k, { ...v }]));
+  for (const it of items) {
+    const p = avail[pantryKey(it.food)];
+    if (!p) { left.push(it); continue; }
+    if (p.qty == null || it.qty == null) { covered.push({ ...it, from: "dispensa" }); continue; }
+    const same = (p.unit || "g") === (it.unit || "g");
+    if (!same) { left.push(it); continue; }
+    const use = Math.min(p.qty, it.qty);
+    p.qty -= use;
+    if (use > 0) covered.push({ ...it, qty: use });
+    if (it.qty - use > 0.01) left.push({ ...it, qty: Math.round((it.qty - use) * 10) / 10, note: `${it.note ? `${it.note} · ` : ""}${fmt(use)} ${it.unit} già in dispensa` });
+  }
+  return { items: left, covered };
+}
+
+// ---------------------------------------------------------------- cucina anticipata
+// Due sessioni: domenica per lunedì–mercoledì, mercoledì sera per giovedì–domenica.
+const DAYN = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+export function prepPlan(week, { people = 1 } = {}) {
+  if (!week?.days?.length) return [];
+  const sessions = [
+    { when: "Domenica", span: [0, 1, 2], label: "per lunedì, martedì e mercoledì" },
+    { when: "Mercoledì sera", span: [3, 4, 5, 6], label: "per giovedì, venerdì, sabato e domenica" },
+  ];
+  const out = [];
+  for (const s of sessions) {
+    const grains = new Map(), veg = new Map(), nuts = new Map(), fresh = [], dry = new Map();
+    for (const di of s.span) {
+      const day = week.days[di];
+      if (!day) continue;
+      for (const m of day.meals) for (const it of m.items ?? []) {
+        const f = findFood(it.food), g = grams(it, f);
+        if (!f || g == null) continue;
+        const q = g * people;
+        const add = (map, key) => { const cur = map.get(key) ?? { name: lc(clean(it.food)), tot: 0, by: [] }; cur.tot += q; cur.by.push(`${DAYN[di]} ${fmt(q)} g`); map.set(key, cur); };
+        if (f.group === "cereale" && ["riso", "chicchi", "couscous"].includes(f.role)) add(grains, f.key);
+        else if (f.key === "legumi secchi") add(dry, f.key);
+        else if (f.group === "verdura" && !/crud|prima d|insalat/i.test(`${it.food} ${it.note ?? ""}`) && !/^pre_/.test(m.slot)) add(veg, "verdura");
+        else if (f.group === "guscio" && f.role === "guscio") { const k = `${fmt(q)}`; nuts.set(k, (nuts.get(k) ?? 0) + 1); }
+        else if (["pesce_bianco", "pesce_azzurro", "molluschi", "carne_bianca", "carne_rossa"].includes(f.group) && di >= s.span[0] + 1) fresh.push(`${DAYN[di]}: ${lc(clean(it.food))} ${fmt(q)} g`);
+      }
+    }
+    const tasks = [];
+    for (const g of grains.values()) tasks.push(`Cuoci ${fmt(g.tot)} g (a crudo) di ${g.name} in una volta sola (${g.by.join(", ")}); dividi in porzioni e conserva in frigo in contenitori chiusi, massimo 3 giorni.`);
+    for (const g of dry.values()) tasks.push(`La sera prima metti in ammollo ${fmt(g.tot)} g di ${g.name}, poi cuocili e porzionali (${g.by.join(", ")}).`);
+    for (const g of veg.values()) tasks.push(`Cuoci ${fmt(g.tot)} g di verdure (al forno, al vapore o grigliate) per i pasti ${g.by.map((b) => b.split(" ")[0]).filter((x, i, a) => a.indexOf(x) === i).join(", ")}; in frigo si conservano 3–4 giorni.`);
+    if (nuts.size) tasks.push(`Prepara i sacchetti di frutta a guscio già pesati: ${[...nuts].map(([g, n]) => `${n} × ${g} g`).join(", ")}.`);
+    if (fresh.length) tasks.push(`Pesce e carne freschi dei giorni successivi: porziona e congela (${fresh.join("; ")}); scongela in frigo la sera prima.`);
+    if (tasks.length) out.push({ when: s.when, label: s.label, tasks });
+  }
+  const hasPasta = week.days.some((d) => d.meals.some((m) => m.items?.some((i) => findFood(i.food)?.role === "pasta")));
+  if (hasPasta && out.length) out.at(-1).tasks.push("La pasta è migliore appena cotta: non serve prepararla in anticipo.");
+  return out;
 }

@@ -1,11 +1,11 @@
 import * as AI from "./ai.js";
 import * as Chef from "./chef.js";
 import { nutrients } from "./foods.js";
-import { SLOTS } from "./pdfplan.js";
+import { SLOTS, parseItem } from "./pdfplan.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl } from "./logic.js";
 
-export const VERSION = "1.4.0";
+export const VERSION = "1.5.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -24,6 +24,7 @@ const state = {
   plan: ls.get("plan"),
   weeks: ls.get("weeks", {}),
   shop: ls.get("shop", {}),
+  pantry: ls.get("pantry", {}),
   monday: mondayOf(),
 };
 const settings = () => {
@@ -282,9 +283,12 @@ function renderWeek() {
   const hasPlan = !!state.plan;
   for (const id of ["#wk-gen", "#wk-gen-basic"]) $(id).disabled = !hasPlan;
   for (const id of ["#wk-ics", "#wk-gcal"]) $(id).disabled = !w;
-  if (!hasPlan) { grid.innerHTML = noPlanHtml; $("#wk-meta").textContent = ""; return; }
+  if (!hasPlan) { $("#wk-prep").hidden = true; grid.innerHTML = noPlanHtml; $("#wk-meta").textContent = ""; return; }
   $("#wk-meta").textContent = w ? (w.source === "ai" ? `Menu con ricette preparato da Claude il ${new Date(w.createdAt).toLocaleDateString("it-IT")}. Tocca un pasto per dosi, ricetta e piatti simili.` : w.source === "local" ? "Menu dal ricettario dell'app con alimenti e dosi del piano, preparazioni variate nei giorni. Tocca un pasto per ricetta e piatti simili." : "Menu con gli alimenti del piano. Tocca un pasto per i dettagli o per i piatti simili.") : "Settimana non ancora preparata.";
-  if (!w) { grid.innerHTML = `<p class="empty">Tocca <b>Prepara la settimana</b> per creare il menu con dosi e ricette.</p>`; return; }
+  if (!w) { $("#wk-prep").hidden = true; grid.innerHTML = `<p class="empty">Tocca <b>Prepara la settimana</b> per creare il menu con dosi e ricette.</p>`; return; }
+  const prep = Chef.prepPlan(w, { people: settings().people });
+  $("#wk-prep").hidden = !prep.length;
+  $("#wk-prep-body").innerHTML = prep.map((p) => `<h4>${esc(p.when)} <small class="meta">${esc(p.label)}</small></h4><ul class="eq">${p.tasks.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`).join("");
   const today = isoDate(new Date());
   grid.innerHTML = w.days.map((d) => `
     <div class="wk-day${d.date === today ? " is-today" : ""}">
@@ -435,6 +439,7 @@ function shopText(sh) {
   return out.join("\n");
 }
 function renderShop() {
+  renderPantry();
   const w = curWeek(), el = $("#shop-list");
   const dates = weekDates(state.monday);
   $("#shop-week").textContent = `${dayName(dates[0], { day: "numeric", month: "short" })} – ${dayName(dates[6], { day: "numeric", month: "short" })} · ${settings().people} pers.`;
@@ -452,8 +457,13 @@ function renderShop() {
       <li class="${sh.checked?.[it.name] ? "done" : ""}">
         <label><input type="checkbox" data-item="${esc(it.name)}" ${sh.checked?.[it.name] ? "checked" : ""}>
           <span class="nm"><b>${esc(it.name)}</b><small>${esc([it.need, it.buy].filter(Boolean).join(" → "))}${it.note ? ` · ${esc(it.note)}` : ""}</small></span></label>
-        <span class="px">${it.price_eur != null && !isNaN(it.price_eur) ? esc(Number(it.price_eur).toLocaleString("it-IT", { style: "currency", currency: "EUR" })) : ""}</span>
-      </li>`).join("")}</ul>`).join("");
+        <span class="px">${it.price_eur != null && !isNaN(it.price_eur) ? esc(Number(it.price_eur).toLocaleString("it-IT", { style: "currency", currency: "EUR" })) : ""}<button class="have" data-have="${esc(it.name)}" title="Ce l'ho già: sposta in dispensa" aria-label="Ce l'ho già">🏠</button></span>
+      </li>`).join("")}</ul>`).join("") + (sh.covered?.length ? `<h2>Già in dispensa</h2><ul class="rows shop covered">${sh.covered.map((c) => `<li><span class="nm"><b>${esc(c.name)}</b><small>${esc(c.need)}</small></span><span></span></li>`).join("")}</ul>` : "");
+  el.querySelectorAll("[data-have]").forEach((b) => b.onclick = () => {
+    const it = sh.sections.flatMap((x) => x.items).find((x) => x.name === b.dataset.have);
+    const q = it?.qty != null ? it : parseItem(`${it?.name} ${it?.need}`) ?? {};
+    addPantry(it.name, q.qty ?? null, q.unit || "g");
+  });
   el.querySelectorAll("input[data-item]").forEach((c) => c.onchange = () => {
     sh.checked = { ...sh.checked, [c.dataset.item]: c.checked }; saveShop(); renderShop();
   });
@@ -462,11 +472,26 @@ function renderShop() {
     $("#shop-tips").innerHTML = `${sh.tips?.length ? `<b>Consigli</b><ul class="eq">${sh.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${sh.sources?.length ? `<p class="sources">Fonti: ${sh.sources.slice(0, 8).map((s) => safeUrl(s.url) ? `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : "").join(" · ")}</p>` : ""}`;
   }
 }
-$("#shop-basic").onclick = () => {
-  const items = aggregate(curWeek(), settings().people);
-  state.shop[weekKey()] = { ...Chef.organizeLocal(items), checked: state.shop[weekKey()]?.checked ?? {}, createdAt: new Date().toISOString(), menuAt: menuStamp(curWeek()) };
-  saveShop(); renderShop();
-};
+function buildLocalList() {
+  const { items, covered } = Chef.applyPantry(aggregate(curWeek(), settings().people), state.pantry);
+  state.shop[weekKey()] = { ...Chef.organizeLocal(items), covered: Object.values(covered.reduce((a, c) => { const n = Chef.displayName(c.food); const k = `${n}|${c.unit}`; a[k] = a[k] ? { ...a[k], qty: a[k].qty == null || c.qty == null ? null : a[k].qty + c.qty } : { name: n, qty: c.qty, unit: c.unit }; return a; }, {})).map((c) => ({ name: c.name, need: prettyQty(c.qty, c.unit) })),
+    checked: state.shop[weekKey()]?.checked ?? {}, createdAt: new Date().toISOString(), menuAt: menuStamp(curWeek()) };
+  saveShop();
+}
+$("#shop-basic").onclick = () => { buildLocalList(); renderShop(); };
+const savePantry = () => { ls.set("pantry", state.pantry); const sh = state.shop[weekKey()]; if (sh && !sh.ai && curWeek()) buildLocalList(); renderShop(); };
+function addPantry(food, qty, unit) {
+  if (!food.trim()) return;
+  state.pantry[Chef.pantryKey(food)] = { food: food.trim(), qty: qty == null || qty === "" || isNaN(qty) ? null : Number(qty), unit: unit || "g" };
+  savePantry();
+}
+$("#pantry-form").addEventListener("submit", (e) => { e.preventDefault(); addPantry($("#pantry-food").value, $("#pantry-qty").value === "" ? null : $("#pantry-qty").value, $("#pantry-unit").value); $("#pantry-food").value = ""; $("#pantry-qty").value = ""; });
+function renderPantry() {
+  const list = Object.entries(state.pantry).sort((a, b) => a[1].food.localeCompare(b[1].food, "it"));
+  $("#pantry-n").textContent = list.length ? `(${list.length})` : "";
+  $("#pantry-list").innerHTML = list.map(([k, v]) => `<li><span class="nm"><b>${esc(v.food)}</b><small>${v.qty == null ? "sempre in casa" : esc(prettyQty(v.qty, v.unit))}</small></span><span></span><button class="linkbtn" data-pdel="${esc(k)}">Rimuovi</button></li>`).join("") || `<li><span class="meta">Dispensa vuota.</span></li>`;
+  $("#pantry-list").querySelectorAll("[data-pdel]").forEach((b) => b.onclick = () => { delete state.pantry[b.dataset.pdel]; savePantry(); });
+}
 $("#shop-gen").onclick = async () => {
   if (needKey()) return;
   const key = weekKey(), w = curWeek(), s = settings();
@@ -510,22 +535,22 @@ $("#set-form").addEventListener("submit", (ev) => {
   render();
 });
 $("#set-export").onclick = () => download(`kitchenbort-backup-${isoDate(new Date())}.json`,
-  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, settings: ls.get("settings", {}) }, null, 1), "application/json");
+  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, pantry: state.pantry, settings: ls.get("settings", {}) }, null, 1), "application/json");
 $("#set-import").onchange = async (ev) => {
   const f = ev.target.files?.[0]; ev.target.value = ""; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
     if (j.app !== "KitchenBort") throw new Error("file non valido");
-    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {};
-    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); if (j.settings) ls.set("settings", j.settings);
+    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {}; state.pantry = j.pantry ?? {};
+    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); ls.set("pantry", state.pantry); if (j.settings) ls.set("settings", j.settings);
     $("#set-dlg").close(); render(); alert("Backup importato.");
   } catch (e) { alert(`Impossibile importare: ${e.message}`); }
 };
 $("#set-wipe").onclick = () => {
   if (!confirm("Eliminare piano, menu, liste, impostazioni e chiave API da questo dispositivo?")) return;
-  for (const k of ["plan", "weeks", "shop", "settings", "key"]) ls.set(k, null);
+  for (const k of ["plan", "weeks", "shop", "pantry", "settings", "key"]) ls.set(k, null);
   ss.set("key", null);
-  Object.assign(state, { plan: null, weeks: {}, shop: {} });
+  Object.assign(state, { plan: null, weeks: {}, shop: {}, pantry: {} });
   $("#set-dlg").close(); render();
 };
 
