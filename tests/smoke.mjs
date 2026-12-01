@@ -401,6 +401,15 @@ await test("sincronizzazione cifrata tra due dispositivi", async () => {
   const planA = await page.evaluate(() => JSON.parse(localStorage.getItem("kb.plan")).title);
   assert(await p2.evaluate(() => JSON.parse(localStorage.getItem("kb.plan")).title) === planA, "piano non ricevuto");
   assert(await p2.evaluate(() => !localStorage.getItem("kb.key")), "la chiave API non deve sincronizzarsi senza consenso");
+  // all'apertura B si sincronizza da solo: un nuovo dato di A arriva ricaricando la pagina
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem("kb.diary") ?? "{}"); d["2026-01-05"] = { meals: {}, weight: 70.5, t: Date.now() }; localStorage.setItem("kb.diary", JSON.stringify(d)); });
+  await page.click("#set-btn");
+  await page.click("#sync-now");
+  await page.waitForTimeout(1500);
+  await page.click("#set-dlg .actions .ghost");
+  await p2.reload();
+  await p2.waitForFunction(() => JSON.parse(localStorage.getItem("kb.diary") ?? "{}")["2026-01-05"]?.weight === 70.5, null, { timeout: 15000 });
+  await p2.click("#set-btn");
   // B registra un peso: arriva su A
   await p2.click("#set-dlg .actions .ghost");
   await p2.click("[data-tab=diary]");
@@ -414,6 +423,42 @@ await test("sincronizzazione cifrata tra due dispositivi", async () => {
   await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem("kb.diary") ?? "{}")).some((d) => d.weight === 71.8), null, { timeout: 20000 });
   await page.click("#set-dlg .actions .ghost");
   await ctx2.close();
+});
+
+await test("lista della spesa condivisa con un link", async () => {
+  await page.click("[data-tab=shop]");
+  await page.waitForSelector("#shop-list input[data-item]");
+  await page.click("#shop-live");
+  await page.waitForSelector("#share-dlg[open]");
+  const url = await page.inputValue("#share-url");
+  assert(/#lista=[A-Z2-9]{25}$/.test(url), `link non valido: ${url}`);
+  await page.click("#share-dlg .actions .ghost");
+  const firstItem = await page.getAttribute("#shop-list input[data-item]", "data-item");
+  // un'altra persona apre il link (nessun dato di KitchenBort sul suo telefono)
+  const ctx3 = await browser.newContext({ ...devices["iPhone 13"] });
+  await ctx3.route("https://borteconomy.pages.dev/api/sync/**", syncRoute);
+  const p3 = await ctx3.newPage();
+  await p3.goto(url.replace("https://rickbortcost.github.io/KitchenBort/", BASE));
+  const p3err = []; p3.on("pageerror", (e) => p3err.push(e.message)); p3.on("console", (m) => m.type() === "error" && p3err.push(m.text()));
+  await p3.waitForSelector("#shared:not([hidden]) #sh-list input[data-sh]").catch(async (e) => { throw new Error(`${e.message.split("\n")[0]} · meta: ${await p3.textContent("#sh-meta").catch(() => "?")} · errori: ${p3err.join(" | ")} · url: ${p3.url()}`); });
+  assert(await p3.isHidden(".tabs"), "l'app completa non deve comparire");
+  await p3.check(`#sh-list input[data-sh="${firstItem}"]`);
+  await p3.fill("#sh-food", "Pane di segale");
+  await p3.click("#sh-form button");
+  await p3.waitForSelector('#sh-list input[data-sh="Pane di segale"]');
+  await p3.waitForTimeout(800);
+  // il proprietario vede la spunta e l'articolo aggiunto
+  await page.click("[data-tab=today]");
+  await page.click("[data-tab=shop]");
+  await page.waitForFunction((n) => document.querySelector(`#shop-list input[data-item="${n}"]`)?.checked, firstItem, { timeout: 15000 });
+  await page.waitForSelector('#shop-list input[data-item="Pane di segale"]');
+  assert((await page.textContent("#shop-meta")).includes("condivisa"), "stato condiviso assente");
+  // il proprietario spunta il pane: arriva all'altra persona
+  await page.check('#shop-list input[data-item="Pane di segale"]');
+  await page.waitForTimeout(1500);
+  await p3.reload();
+  await p3.waitForFunction(() => document.querySelector('#sh-list input[data-sh="Pane di segale"]')?.checked, null, { timeout: 15000 });
+  await ctx3.close();
 });
 
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });

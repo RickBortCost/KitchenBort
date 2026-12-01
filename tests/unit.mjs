@@ -7,6 +7,7 @@ import { parsePlanLines, textToLines, parseItem, groupLines } from "../site/pdfp
 import { findFood, nutrients, FOODS, GROUPS } from "../site/foods.js";
 import * as Diary from "../site/diary.js";
 import * as Sync from "../site/sync.js";
+import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
 import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
 
 let n = 0;
@@ -312,6 +313,22 @@ await ta("sincronizzazione: chiave, cifratura compressa, unione dato per dato", 
   assert.equal(m.doc.weeks.v.w2.changedAt, "2026-11-10");
   assert.ok(m.doc.pantry && m.pull && m.push);
   assert.deepEqual([Sync.merge(m.doc, m.doc).pull, Sync.merge(m.doc, m.doc).push], [false, false]);
+});
+
+t("lista condivisa: link, unione di spunte e articoli aggiunti", () => {
+  const k = Sync.newKey();
+  const url = shareUrl(k, "https://rickbortcost.github.io/KitchenBort/?x=1#altro");
+  assert.equal(url, `https://rickbortcost.github.io/KitchenBort/#lista=${Sync.normKey(k)}`);
+  assert.equal(keyFromHash(new URL(url).hash), Sync.normKey(k));
+  assert.equal(keyFromHash("#lista=CORTA"), null);
+  const owner = { listT: 10, sections: [{ name: "Frutta", items: [{ name: "Mele" }] }], checked: { Mele: { v: false, t: 5 } }, extra: {} };
+  const guest = { listT: 10, sections: owner.sections, checked: { Mele: { v: true, t: 8 } }, extra: { Pane: { name: "Pane", t: 9 } } };
+  const m = mergeList(owner, guest);
+  assert.equal(m.checked.Mele.v, true);
+  assert.ok(m.extra.Pane);
+  const regenerated = { ...owner, listT: 20, sections: [{ name: "Verdura", items: [{ name: "Zucchine" }] }], checked: {} };
+  assert.equal(mergeList(m, regenerated).sections[0].name, "Verdura");
+  assert.ok(mergeList(m, regenerated).extra.Pane, "gli articoli aggiunti restano");
 });
 
 console.log(`${n} test superati`);

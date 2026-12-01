@@ -146,3 +146,10 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 /* sincronizzazione */
 .sync-key { margin: 6px 0; }
 .sync-key code { font-size: 15px; font-weight: 700; letter-spacing: .04em; background: var(--chip); padding: 4px 8px; border-radius: 8px; user-select: all; }
+
+/* lista condivisa */
+body.shared-mode main, body.shared-mode .tabs { display: none; }
+.shared { max-width: 760px; margin: 0 auto; padding: 8px 16px 40px; }
+.shared .kb-head { align-items: center; }
+.sh-add { grid-template-columns: minmax(0, 1fr) 7em auto; margin-top: 14px; }
+.share-url { width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 14px; }

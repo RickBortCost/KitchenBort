@@ -6,7 +6,7 @@ import * as Diary from "./diary.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.8.0";
+export const VERSION = "1.9.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -28,7 +28,7 @@ const ss = {
 const SYNC_KEYS = ["plan", "weeks", "shop", "pantry", "diary", "settings", "key"];
 const raw = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} } };
 const syncMeta = () => { try { return JSON.parse(raw.get("kb.syncmeta") ?? "{}"); } catch { return {}; } };
-let syncTimer = null, syncBusy = false, syncCreds = null, Sync = null;
+let syncTimer = null, syncBusy = false, syncCreds = null, Sync = null, sharePullAt = 0;
 
 const state = {
   plan: ls.get("plan"),
@@ -63,6 +63,7 @@ function showTab(name) {
   for (const b of tabs) b.setAttribute("aria-selected", String(b.dataset.tab === name));
   for (const p of document.querySelectorAll(".panel")) p.classList.toggle("active", p.id === `tab-${name}`);
   ss.set("tab", name);
+  if (name === "shop") sharePullAt = 0; // all'apertura della Spesa si leggono subito le spunte degli altri
   render();
 }
 tabs.forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
@@ -531,7 +532,8 @@ function renderShop() {
   if (!w) { el.innerHTML = `<div class="empty"><p>Prepara prima il menu di questa settimana.</p><button class="primary" data-go="week">Vai alla Settimana</button></div>`; $("#shop-meta").textContent = ""; return; }
   if (!sh) { el.innerHTML = `<p class="empty">Crea la lista: <b>Organizza con AI</b> la ordina per reparto con confezioni e prezzi indicativi; <b>Lista semplice</b> somma le quantità del menu.</p>`; $("#shop-meta").textContent = ""; return; }
   const n = sh.sections.reduce((a, s) => a + s.items.length, 0), done = Object.values(sh.checked ?? {}).filter(Boolean).length;
-  $("#shop-meta").textContent = `${done}/${n} presi${sh.total ? ` · spesa stimata ≈ ${Number(sh.total).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}` : ""}${sh.stale ? " · il menu è cambiato dopo la creazione della lista: rigenerala" : ""}`;
+  if (sh.share) pullShared();
+  $("#shop-meta").textContent = `${sh.share ? "🔗 condivisa · " : ""}${done}/${n} presi${sh.total ? ` · spesa stimata ≈ ${Number(sh.total).toLocaleString("it-IT", { style: "currency", currency: "EUR" })}` : ""}${sh.stale ? " · il menu è cambiato dopo la creazione della lista: rigenerala" : ""}`;
   el.innerHTML = sh.sections.map((s) => `
     <h2>${esc(s.name)}</h2>
     <ul class="rows shop">${s.items.map((it) => `
@@ -539,25 +541,28 @@ function renderShop() {
         <label><input type="checkbox" data-item="${esc(it.name)}" ${sh.checked?.[it.name] ? "checked" : ""}>
           <span class="nm"><b>${esc(it.name)}</b><small>${esc([it.need, it.buy].filter(Boolean).join(" → "))}${it.note ? ` · ${esc(it.note)}` : ""}</small></span></label>
         <span class="px">${it.price_eur != null && !isNaN(it.price_eur) ? esc(Number(it.price_eur).toLocaleString("it-IT", { style: "currency", currency: "EUR" })) : ""}<button class="have" data-have="${esc(it.name)}" title="Ce l'ho già: sposta in dispensa" aria-label="Ce l'ho già">🏠</button></span>
-      </li>`).join("")}</ul>`).join("") + (sh.covered?.length ? `<h2>Già in dispensa</h2><ul class="rows shop covered">${sh.covered.map((c) => `<li><span class="nm"><b>${esc(c.name)}</b><small>${esc(c.need)}</small></span><span></span></li>`).join("")}</ul>` : "");
+      </li>`).join("")}</ul>`).join("") + (Object.keys(sh.extra ?? {}).length ? `<h2>Aggiunti alla lista condivisa</h2><ul class="rows shop">${Object.values(sh.extra).map((x) => `<li class="${sh.checked?.[x.name] ? "done" : ""}"><label><input type="checkbox" data-item="${esc(x.name)}" ${sh.checked?.[x.name] ? "checked" : ""}><span class="nm"><b>${esc(x.name)}</b><small>${esc(x.need || "")}</small></span></label><span></span></li>`).join("")}</ul>` : "") + (sh.covered?.length ? `<h2>Già in dispensa</h2><ul class="rows shop covered">${sh.covered.map((c) => `<li><span class="nm"><b>${esc(c.name)}</b><small>${esc(c.need)}</small></span><span></span></li>`).join("")}</ul>` : "");
   el.querySelectorAll("[data-have]").forEach((b) => b.onclick = () => {
     const it = sh.sections.flatMap((x) => x.items).find((x) => x.name === b.dataset.have);
     const q = it?.qty != null ? it : parseItem(`${it?.name} ${it?.need}`) ?? {};
     addPantry(it.name, q.qty ?? null, q.unit || "g");
   });
   el.querySelectorAll("input[data-item]").forEach((c) => c.onchange = () => {
-    sh.checked = { ...sh.checked, [c.dataset.item]: c.checked }; saveShop(); renderShop();
+    sh.checked = { ...sh.checked, [c.dataset.item]: c.checked };
+    sh.checkedT = { ...sh.checkedT, [c.dataset.item]: { v: c.checked, t: Date.now() } };
+    saveShop(); pushShared(); renderShop();
   });
   if (sh.tips?.length || sh.sources?.length) {
     $("#shop-tips").hidden = false;
     $("#shop-tips").innerHTML = `${sh.tips?.length ? `<b>Consigli</b><ul class="eq">${sh.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}${sh.sources?.length ? `<p class="sources">Fonti: ${sh.sources.slice(0, 8).map((s) => safeUrl(s.url) ? `<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>` : "").join(" · ")}</p>` : ""}`;
   }
 }
+const keepShare = (old) => old?.share ? { share: { ...old.share, listT: Date.now() }, extra: old.extra ?? {}, checkedT: old.checkedT ?? {} } : { extra: old?.extra ?? {}, checkedT: old?.checkedT ?? {} };
 function buildLocalList() {
   const { items, covered } = Chef.applyPantry(aggregate(curWeek(), settings().people), state.pantry);
-  state.shop[weekKey()] = { ...Chef.organizeLocal(items), covered: Object.values(covered.reduce((a, c) => { const n = Chef.displayName(c.food); const k = `${n}|${c.unit}`; a[k] = a[k] ? { ...a[k], qty: a[k].qty == null || c.qty == null ? null : a[k].qty + c.qty } : { name: n, qty: c.qty, unit: c.unit }; return a; }, {})).map((c) => ({ name: c.name, need: prettyQty(c.qty, c.unit) })),
+  state.shop[weekKey()] = { ...keepShare(state.shop[weekKey()]), ...Chef.organizeLocal(items), covered: Object.values(covered.reduce((a, c) => { const n = Chef.displayName(c.food); const k = `${n}|${c.unit}`; a[k] = a[k] ? { ...a[k], qty: a[k].qty == null || c.qty == null ? null : a[k].qty + c.qty } : { name: n, qty: c.qty, unit: c.unit }; return a; }, {})).map((c) => ({ name: c.name, need: prettyQty(c.qty, c.unit) })),
     checked: state.shop[weekKey()]?.checked ?? {}, createdAt: new Date().toISOString(), menuAt: menuStamp(curWeek()) };
-  saveShop();
+  saveShop(); pushShared();
 }
 $("#shop-basic").onclick = () => { buildLocalList(); renderShop(); };
 const savePantry = () => { ls.set("pantry", state.pantry); const sh = state.shop[weekKey()]; if (sh && !sh.ai && curWeek()) buildLocalList(); renderShop(); };
@@ -579,10 +584,68 @@ $("#shop-gen").onclick = async () => {
   const t = startTask($("#shop-status"), "Claude organizza la spesa…");
   try {
     const res = await AI.organizeShopping({ settings: s, items: aggregate(w, s.people), people: s.people, dates: weekDates(state.monday), onProgress: t.progress, signal: t.ctrl.signal });
-    state.shop[key] = { ...res, checked: state.shop[key]?.checked ?? {}, createdAt: new Date().toISOString(), menuAt: menuStamp(w), ai: true };
-    saveShop(); t.done(); render();
+    state.shop[key] = { ...keepShare(state.shop[key]), ...res, checked: state.shop[key]?.checked ?? {}, createdAt: new Date().toISOString(), menuAt: menuStamp(w), ai: true };
+    saveShop(); pushShared(); t.done(); render();
   } catch (e) { t.done(e); }
 };
+// ---- lista condivisa (proprietario)
+let SL = null, sharePushT = null;
+const shareDoc = (sh) => ({
+  title: `Spesa ${$("#shop-week").textContent.split(" · ")[0]}`, week: weekKey(), listT: sh.share?.listT ?? 0,
+  sections: sh.sections.map((s) => ({ name: s.name, items: s.items.map((i) => ({ name: i.name, need: i.need, buy: i.buy, note: i.note })) })),
+  checked: Object.fromEntries(Object.entries(sh.checked ?? {}).map(([k, v]) => [k, sh.checkedT?.[k] ?? { v, t: 0 }])),
+  extra: sh.extra ?? {},
+});
+function applyShared(sh, doc) {
+  sh.checkedT = doc.checked ?? {};
+  sh.checked = Object.fromEntries(Object.entries(sh.checkedT).map(([k, v]) => [k, !!v.v]));
+  sh.extra = doc.extra ?? {};
+}
+function pushShared() {
+  const key = weekKey(), sh = state.shop[key];
+  if (!sh?.share) return;
+  clearTimeout(sharePushT);
+  sharePushT = setTimeout(async () => {
+    try { SL ??= await import("./sharelist.js"); const doc = await SL.push(sh.share.key, shareDoc(sh)); applyShared(sh, doc); saveShop(); if (weekKey() === key) renderShopQuiet(); }
+    catch { /* nuovo tentativo alla prossima modifica o apertura */ }
+  }, 800);
+}
+async function pullShared(force) {
+  const key = weekKey(), sh = state.shop[key];
+  if (!sh?.share || (!force && Date.now() - sharePullAt < 8000)) return;
+  sharePullAt = Date.now();
+  try {
+    SL ??= await import("./sharelist.js");
+    const doc = await SL.pull(sh.share.key);
+    if (!doc) { pushShared(); return; }
+    const before = JSON.stringify([sh.checkedT, sh.extra]);
+    applyShared(sh, SL.mergeList(shareDoc(sh), doc));
+    if (JSON.stringify([sh.checkedT, sh.extra]) !== before) { saveShop(); if (weekKey() === key) renderShopQuiet(); }
+  } catch {}
+}
+let quiet = false;
+function renderShopQuiet() { if (quiet) return; quiet = true; try { if (!document.querySelector("#tab-shop.active")) return; renderShop(); } finally { quiet = false; } }
+setInterval(() => { if (!document.hidden && document.querySelector("#tab-shop.active")) pullShared(true); }, 20000);
+function openShareDlg(sh) {
+  $("#share-url").value = SL.shareUrl(sh.share.key);
+  $("#share-dlg").showModal();
+}
+$("#shop-live").onclick = async () => {
+  const sh = state.shop[weekKey()]; if (!sh) return;
+  SL ??= await import("./sharelist.js");
+  if (!sh.share) { sh.share = { key: SL.newKey(), listT: Date.now() }; saveShop(); try { applyShared(sh, await SL.push(sh.share.key, shareDoc(sh))); saveShop(); } catch (e) { alert(`Impossibile creare la lista condivisa: ${e.message}`); delete sh.share; saveShop(); return; } }
+  openShareDlg(sh); renderShop();
+};
+$("#share-copy").onclick = async () => { try { await navigator.clipboard.writeText($("#share-url").value); $("#share-copy").textContent = "Copiato"; } catch { $("#share-url").select(); } };
+$("#share-send").onclick = async () => { try { await navigator.share({ title: "Lista della spesa", url: $("#share-url").value }); } catch (e) { if (e?.name !== "AbortError") $("#share-copy").click(); } };
+$("#share-stop").onclick = async () => {
+  const sh = state.shop[weekKey()]; if (!sh?.share) return;
+  if (!confirm("Smettere di condividere? Il link non funzionerà più.")) return;
+  const { deleteBox, derive } = await import("./sync.js");
+  try { await deleteBox((await derive(sh.share.key, "list")).id); } catch {}
+  delete sh.share; saveShop(); $("#share-dlg").close(); renderShop();
+};
+
 $("#shop-clear").onclick = () => {
   const sh = state.shop[weekKey()]; if (!sh) return;
   sh.sections = sh.sections.map((s) => ({ ...s, items: s.items.filter((it) => !sh.checked?.[it.name]) })).filter((s) => s.items.length);
@@ -617,7 +680,6 @@ $("#set-form").addEventListener("submit", (ev) => {
     city: $("#set-city").value.trim(), store: $("#set-store").value.trim(), prefs: $("#set-prefs").value.trim(),
     alarm: Number($("#set-alarm").value) || 0, notify: $("#set-notify").checked });
   scheduleReminders();
-syncNow();
   render();
 });
 $("#set-export").onclick = () => download(`kitchenbort-backup-${isoDate(new Date())}.json`,
@@ -755,6 +817,54 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) sync
 addEventListener("online", () => syncNow());
 setInterval(() => { if (!document.hidden) syncNow(); }, 120000);
 
+// ---------------------------------------------------------------- lista condivisa aperta da un link
+let sharedState = null;
+async function openSharedView(key) {
+  SL ??= await import("./sharelist.js");
+  document.body.classList.add("shared-mode");
+  $("#shared").hidden = false;
+  sharedState = { key, doc: null, timer: null };
+  const load = async () => {
+    try {
+      const doc = await SL.pull(key);
+      if (!doc) { $("#sh-meta").textContent = "Lista non trovata: il link potrebbe essere scaduto o non più condiviso."; return; }
+      sharedState.doc = SL.mergeList(sharedState.doc, doc);
+      renderShared();
+    } catch (e) { $("#sh-meta").textContent = navigator.onLine ? `Impossibile caricare la lista: ${e.message}` : "Sei offline."; }
+  };
+  await load();
+  sharedState.timer = setInterval(() => { if (!document.hidden) load(); }, 15000);
+}
+function renderShared() {
+  const d = sharedState.doc;
+  const ck = (n) => !!d.checked?.[n]?.v;
+  const all = [...d.sections.flatMap((s) => s.items.map((i) => i.name)), ...Object.keys(d.extra ?? {})];
+  $("#sh-title").textContent = d.title || "Lista della spesa";
+  $("#sh-meta").textContent = `${all.filter(ck).length}/${all.length} presi · si aggiorna da sola`;
+  const row = (name, sub) => `<li class="${ck(name) ? "done" : ""}"><label><input type="checkbox" data-sh="${esc(name)}" ${ck(name) ? "checked" : ""}><span class="nm"><b>${esc(name)}</b><small>${esc(sub)}</small></span></label><span></span></li>`;
+  $("#sh-list").innerHTML = d.sections.map((s) => `<h2>${esc(s.name)}</h2><ul class="rows shop">${s.items.map((i) => row(i.name, [i.need, i.buy].filter(Boolean).join(" → "))).join("")}</ul>`).join("")
+    + (Object.keys(d.extra ?? {}).length ? `<h2>Aggiunti</h2><ul class="rows shop">${Object.values(d.extra).map((x) => row(x.name, x.need || "")).join("")}</ul>` : "");
+  $("#sh-list").querySelectorAll("[data-sh]").forEach((c) => c.onchange = async () => {
+    d.checked = { ...d.checked, [c.dataset.sh]: { v: c.checked, t: Date.now() } };
+    renderShared();
+    try { sharedState.doc = SL.mergeList(d, await SL.push(sharedState.key, d)); renderShared(); } catch {}
+  });
+}
+$("#sh-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#sh-food").value.trim(); if (!name || !sharedState?.doc) return;
+  const d = sharedState.doc;
+  d.extra = { ...d.extra, [name]: { name, need: $("#sh-need").value.trim(), t: Date.now() } };
+  $("#sh-food").value = ""; $("#sh-need").value = "";
+  renderShared();
+  try { sharedState.doc = SL.mergeList(d, await SL.push(sharedState.key, d)); renderShared(); } catch {}
+});
+$("#sh-close").onclick = () => {
+  clearInterval(sharedState?.timer); sharedState = null;
+  history.replaceState(null, "", location.pathname);
+  document.body.classList.remove("shared-mode"); $("#shared").hidden = true; render();
+};
+
 // ---------------------------------------------------------------- avvio
 function render() {
   // la lista della spesa segnala se il menu è cambiato dopo la sua creazione
@@ -774,3 +884,5 @@ addEventListener("online", updOnline); addEventListener("offline", updOnline); u
 showTab(ss.get("tab") || (state.plan ? "today" : "plan"));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 scheduleReminders();
+syncNow();
+{ const m = location.hash.match(/lista=([A-Za-z0-9-]{25,40})/); if (m) openSharedView(m[1].toUpperCase().replace(/[^A-Z0-9]/g, "")); }
