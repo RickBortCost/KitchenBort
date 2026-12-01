@@ -6,7 +6,7 @@ import * as Diary from "./diary.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.9.0";
+export const VERSION = "1.10.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -301,13 +301,26 @@ document.addEventListener("click", (e) => {
   render();
   if ($("#meal-dlg").open && bar.closest("#meal-dlg")) bar.outerHTML = statusBar(bar.dataset.date, bar.dataset.slot);
 });
+function dayKcalHtml(d) {
+  const ref = state.plan?.days?.find((x) => x.weekday === weekdayOf(d.date))?.meals.flatMap((m) => m.items) ?? [];
+  const dl = kcalDelta(d.meals.flatMap((m) => m.items ?? []), ref);
+  const k = nutriSum(d.meals.flatMap((m) => m.items ?? []))?.kcal;
+  if (k == null) return "";
+  return ` <span class="dk${dl && Math.abs(dl.pct) > 5 ? ` ${dl.cls}` : ""}" title="${dl ? `Piano del giorno ≈ ${Math.round(dl.ref)} kcal` : ""}">≈ ${Math.round(k)} kcal${dl && Math.abs(dl.d) >= 20 ? ` (${signed(dl.d)})` : ""}</span>`;
+}
+function mealKcalHtml(date, m, prep) {
+  const k = nutriSum(m.items)?.kcal;
+  const dl = m.variant || m.original ? kcalDelta(m.items, (m.original ?? planMeal(date, m.slot))?.items) : null;
+  const parts = [prep ? `⏱ ${esc(prep)} min` : "", k != null ? `≈ ${Math.round(k)} kcal` : "", dl && Math.abs(dl.d) >= 5 ? `<span class="kd ${dl.cls}">${signed(dl.d)} kcal</span>` : ""].filter(Boolean);
+  return parts.length ? `<span class="meal-time">${parts.join(" · ")}</span>` : "";
+}
 function mealCard(date, m, i) {
   const p = state.plan;
   return `<button class="meal" data-date="${esc(date)}" data-i="${i}">
     <span class="meal-slot">${esc(slotLabel(p, m.slot))} <small>${esc(slotTime(p, m.slot))}</small>${m.variant ? ` <span class="tag new">variante</span>` : ""}${statusChip(date, m.slot)}</span>
     <span class="meal-title">${esc(m.title)}</span>
     <span class="meal-sub">${esc((m.items ?? []).map((x) => `${x.food} ${prettyQty(x.qty, x.unit)}`).join(" · "))}</span>
-    ${m.prep_min ? `<span class="meal-time">⏱ ${esc(m.prep_min)} min</span>` : ""}
+    ${mealKcalHtml(date, m, m.prep_min)}
   </button>`;
 }
 
@@ -327,7 +340,7 @@ function renderWeek() {
   const today = isoDate(new Date());
   grid.innerHTML = w.days.map((d) => `
     <div class="wk-day${d.date === today ? " is-today" : ""}">
-      <h3>${esc(dayName(d.date, { weekday: "long", day: "numeric" }))}${activityOf(weekdayOf(d.date)) ? ` <span class="act">🏃 ${esc(activityOf(weekdayOf(d.date)))}</span>` : ""}</h3>
+      <h3>${esc(dayName(d.date, { weekday: "long", day: "numeric" }))}${activityOf(weekdayOf(d.date)) ? ` <span class="act">🏃 ${esc(activityOf(weekdayOf(d.date)))}</span>` : ""}${dayKcalHtml(d)}</h3>
       ${sortMeals(state.plan, d.meals).map((m) => mealCard(d.date, m, d.meals.indexOf(m))).join("")}
     </div>`).join("");
 }
@@ -389,6 +402,7 @@ function openMeal(date, i) {
     ${m.recipe?.length ? `<h4>Preparazione${m.prep_min ? ` · ${esc(m.prep_min)} min` : ""}</h4><ol class="steps">${m.recipe.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
     ${m.tips ? `<p class="kb-tip">💡 ${esc(m.tips)}</p>` : ""}
     ${nutriHtml(m.items)}
+    ${m.variant || m.original ? deltaHtml(kcalDelta(m.items, (m.original ?? planMeal(date, m.slot))?.items)) : ""}
     <div class="sec-row">
       <button class="primary" id="mv-sim">Piatti simili</button>
       <button class="ghost" id="mv-var" title="Ricette reali dal web adattate da Claude (serve la chiave API)"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg> Dal web con AI</button>
@@ -401,11 +415,13 @@ function openMeal(date, i) {
   if (!dlg.open) dlg.showModal();
   $("#mv-reset")?.addEventListener("click", () => { day.meals[i] = m.original; w.changedAt = new Date().toISOString(); saveWeeks(); render(); openMeal(date, i); });
   const KIND = { preparazione: "stessi alimenti", piano: "dal tuo piano", equivalenza: "equivalenza del piano", calcolata: "equivalente calcolato" };
+  const refItems = (m.original ?? planMeal(date, m.slot) ?? m).items;
   const showVariants = (variants, sources = []) => {
     $("#mv-list").innerHTML = variants.map((v, k) => `
         <div class="kb-card variant">
           <b>${esc(v.title)}</b>${v.kind ? ` <span class="tag new">${esc(KIND[v.kind] ?? v.kind)}</span>` : ""}
           ${v.why ? `<p class="hint">${esc(v.why)}</p>` : ""}
+          ${deltaHtml(kcalDelta(v.items, refItems))}
           <ul class="ing">${(v.items ?? []).map((x) => `<li><span>${esc(x.food)}</span><b>${esc(prettyQty(x.qty, x.unit))}</b></li>`).join("")}</ul>
           ${v.recipe?.length ? `<details><summary>Preparazione${v.prep_min ? ` · ${esc(v.prep_min)} min` : ""}</summary><ol class="steps">${v.recipe.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>` : ""}
           <div class="sec-row">
@@ -445,6 +461,21 @@ function nutriSum(items) {
   for (const it of items ?? []) { const v = nutrients(it); if (v) { k += v.kcal; pr += v.p; c += v.c; f += v.f; n++; } }
   return n ? { kcal: k, p: pr, c, f } : null;
 }
+// confronto con il riferimento del piano: entro ±10% "in linea", oltre segnalato
+function kcalDelta(items, refItems) {
+  const a = nutriSum(items)?.kcal, b = nutriSum(refItems)?.kcal;
+  if (a == null || b == null || !b) return null;
+  const d = a - b, pct = (d / b) * 100;
+  return { kcal: a, ref: b, d, pct, cls: Math.abs(pct) <= 10 ? "ok" : "warn" };
+}
+const signed = (n) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${Math.abs(Math.round(n))}`;
+function deltaHtml(dl, label = "rispetto al pasto del piano") {
+  if (!dl) return "";
+  const txt = Math.abs(dl.d) < 5 ? "stesse calorie" : `${signed(dl.d)} kcal (${signed(dl.pct)}%)`;
+  return `<p class="kcal-delta ${dl.cls}">≈ <b>${Math.round(dl.kcal)} kcal</b> · ${txt} ${label}${dl.cls === "warn" ? " · <b>fuori dal ±10%: valuta le dosi o scegli un'altra opzione</b>" : ""}</p>`;
+}
+// pasto del piano per data e momento (riferimento per le sostituzioni)
+function planMeal(date, slot) { return state.plan?.days?.find((d) => d.weekday === weekdayOf(date))?.meals.find((m) => m.slot === slot) ?? null; }
 function nutriHtml(items) {
   const v = nutriSum(items);
   return v ? `<p class="meta nutri">Valori indicativi: <b>${Math.round(v.kcal)} kcal</b> · proteine ${Math.round(v.p)} g · carboidrati ${Math.round(v.c)} g · grassi ${Math.round(v.f)} g</p>` : "";
@@ -461,7 +492,8 @@ function renderToday() {
   const day = w?.days.find((d) => d.date === today);
   if (!day) { el.innerHTML = `<div class="empty"><p>La settimana non è ancora pronta.</p><button class="primary" data-go="week">Prepara la settimana</button></div>`; return; }
   const tot = nutriSum(day.meals.flatMap((m) => m.items ?? []));
-  if (tot) $("#today-kcal").textContent = `≈ ${Math.round(tot.kcal)} kcal stimate${state.plan.kcal ? ` (piano: ${Math.round(state.plan.kcal)})` : ""} · P ${Math.round(tot.p)} g · C ${Math.round(tot.c)} g · G ${Math.round(tot.f)} g`;
+  const refDay = nutriSum(state.plan.days.find((x) => x.weekday === weekdayOf(today))?.meals.flatMap((m) => m.items) ?? []);
+  if (tot) $("#today-kcal").textContent = `≈ ${Math.round(tot.kcal)} kcal stimate${refDay && Math.abs(tot.kcal - refDay.kcal) >= 20 ? ` (piano del giorno ≈ ${Math.round(refDay.kcal)}, ${signed(tot.kcal - refDay.kcal)})` : state.plan.kcal ? ` (piano: ${Math.round(state.plan.kcal)})` : ""} · P ${Math.round(tot.p)} g · C ${Math.round(tot.c)} g · G ${Math.round(tot.f)} g`;
   el.innerHTML = sortMeals(state.plan, day.meals).map((m) => `<div class="today-meal">${mealCard(today, m, day.meals.indexOf(m))}${statusBar(today, m.slot)}</div>`).join("");
 }
 
