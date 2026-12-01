@@ -188,8 +188,15 @@ async function checkSchema(label, maxMiss) {
     // diagnosi per la CI: cosa è stato letto il lunedì e le righe non riconosciute
     console.log(`    lunedì: ${JSON.stringify(plan.days[0]?.meals.map((m) => [m.slot, m.items.map((i) => `${i.food} ${i.qty}`)]))}`);
     console.log(`    non riconosciute: ${JSON.stringify(plan.unparsed?.slice(0, 12))}`);
-    const ua = await page.evaluate(async () => { const { simd, relaxedSimd } = await import("./vendor/tesseract/tesseract.esm.min.js").then(() => ({})).catch(() => ({})); return navigator.userAgent; });
-    console.log(`    browser: ${ua}`);
+    if (label === "foto") {
+      const dump = await page.evaluate(async (b64) => {
+        const m = await import("./pdfplan.js");
+        const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const { lines } = await m.extractImageLines([new File([u8], "s.png", { type: "image/png" })]);
+        return lines.slice(0, 8).map((l) => `${Math.round(l.y)} ${l.cells.map((c) => `${Math.round(c.x)}-${Math.round(c.x2)}:${c.text}`).join(" | ")}`);
+      }, SCHEMA_PNG.toString("base64"));
+      console.log(`    righe OCR:\n      ${dump.join("\n      ")}`);
+    }
   }
   assert(miss.length <= maxMiss, `${label}: ${miss.length} differenze: ${miss.slice(0, 4).join(" | ")}`);
   assert(requests.length === 0, "nessun file deve passare da Claude");
