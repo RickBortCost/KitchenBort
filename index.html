@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <!-- Sicurezza: il sito può caricare solo i propri file e contattare solo l'API di Claude -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.anthropic.com https://borteconomy.pages.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>KitchenBort</title>
+  <meta name="description" content="Il tuo piano dieta trasformato in menu settimanale, ricette, varianti e lista della spesa.">
+  <meta name="theme-color" content="#ffffff">
+  <script src="theme-init.js"></script>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="KitchenBort">
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="kitchen.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="grad-stroke" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient>
+      <symbol id="i-today" viewBox="0 0 24 24"><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/><circle cx="12" cy="12" r="4"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></symbol>
+      <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/><path d="M20 3v4M22 5h-4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+      <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m9 9 2 2 4-4"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></symbol>
+      <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    </defs>
+  </svg>
+  <div class="offline-bar" role="status">Sei offline: vedi i dati salvati, le funzioni AI non sono disponibili.</div>
+  <header class="topbar">
+    <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><span>KitchenBort</span></div>
+    <button class="icon-btn" id="set-btn" aria-label="Impostazioni" title="Impostazioni"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg></button>
+    <button class="icon-btn" id="theme-btn" aria-label="Tema" title="Tema"><svg class="ic" aria-hidden="true"><use href="#i-auto"/></svg></button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="today" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-today"/></svg><span>Oggi</span></button>
+    <button role="tab" data-tab="week"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Settimana</span></button>
+    <button role="tab" data-tab="shop"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span>Spesa</span></button>
+    <button role="tab" data-tab="diary"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Diario</span></button>
+    <button role="tab" data-tab="plan"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Piano</span></button>
+  </nav>
+
+  <!-- lista della spesa condivisa aperta da un link -->
+  <section id="shared" class="shared" hidden>
+    <div class="kb-head"><h2 class="h-icon">🛒 <span id="sh-title">Lista della spesa condivisa</span></h2><button class="ghost" id="sh-close">Apri KitchenBort</button></div>
+    <p class="meta" id="sh-meta">Caricamento…</p>
+    <div id="sh-list"></div>
+    <form class="pantry-add sh-add" id="sh-form">
+      <input id="sh-food" placeholder="Aggiungi un articolo" aria-label="Articolo" required>
+      <input id="sh-need" placeholder="quantità" aria-label="Quantità">
+      <button class="primary" type="submit">Aggiungi</button>
+    </form>
+    <p class="hint">Le spunte e gli articoli aggiunti si aggiornano per tutti quelli che hanno il link. Il contenuto è cifrato: il server non può leggerlo.</p>
+  </section>
+
+  <main>
+    <!-- OGGI -->
+    <section id="tab-today" class="panel active">
+      <div class="kb-head">
+        <h2 class="h-icon" id="today-title">Oggi</h2>
+        <span class="meta" id="today-kcal"></span>
+      </div>
+      <div id="today-list" class="meal-list"></div>
+      <div class="kb-card tip-card" id="tip-card">
+        <div class="kb-head"><b>💡 Lo sapevi?</b><button class="linkbtn" id="tip-next" type="button">Un'altra</button></div>
+        <p class="tip-title" id="tip-title"></p>
+        <p id="tip-body"></p>
+        <p class="meta">Fonte: <a id="tip-src" target="_blank" rel="noopener noreferrer"></a></p>
+      </div>
+      <section class="news-box" id="news-box" hidden>
+        <div class="kb-head"><h2 class="h-icon">📰 Cibo e salute: notizie</h2>
+          <div class="seg" id="news-lang"><button data-v="it" class="on">Italiano</button><button data-v="all">Tutte</button><button data-v="en">English</button></div></div>
+        <p class="meta" id="news-meta"></p>
+        <ul class="news nw-list" id="news-list"></ul>
+        <button class="more" id="news-more" hidden>Mostra altre</button>
+        <p class="hint">Solo da enti e riviste scientifiche (ISS, Ministero della Salute, CREA, EFSA, OMS, AIRC, Fondazione Veronesi, SINU, Harvard, NIH, BMJ, Lancet, Nature, FAO). Un singolo studio non è un'indicazione per la tua dieta: per cambiamenti parla con il tuo dietista.</p>
+      </section>
+    </section>
+
+    <!-- SETTIMANA -->
+    <section id="tab-week" class="panel">
+      <div class="toolbar week-nav">
+        <button class="icon-btn" id="wk-prev" aria-label="Settimana precedente"><svg class="ic" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
+        <b id="wk-label" class="wk-label"></b>
+        <button class="icon-btn" id="wk-next" aria-label="Settimana successiva"><svg class="ic" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="wk-gen-basic" title="Piatti e ricette dal ricettario dell'app, con gli alimenti e le dosi del piano. Senza AI.">Prepara la settimana</button>
+        <button class="ghost" id="wk-gen" title="Menu e ricette scritti da Claude (serve la chiave API)"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg> Con AI</button>
+        <button class="ghost" id="wk-ics"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg> Esporta .ics</button>
+        <button class="ghost" id="wk-gcal">Google Calendar</button>
+      </div>
+      <p class="meta" id="wk-meta"></p>
+      <div class="status" id="wk-status" hidden></div>
+      <div id="wk-grid" class="wk-grid"></div>
+      <details class="kb-card prep" id="wk-prep" hidden><summary>Preparazioni anticipate</summary><div id="wk-prep-body"></div></details>
+    </section>
+
+    <!-- SPESA -->
+    <section id="tab-shop" class="panel">
+      <div class="kb-head">
+        <h2 class="h-icon">Lista della spesa</h2>
+        <span class="meta" id="shop-week"></span>
+      </div>
+      <div class="toolbar">
+        <button class="primary" id="shop-basic" title="Per reparto, con confezioni da comprare e prodotti di stagione. Senza AI.">Crea la lista</button>
+        <button class="ghost" id="shop-gen" title="Con ricerca web di formati e prezzi (serve la chiave API)"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg> Con AI e prezzi</button>
+        <button class="ghost" id="shop-live" title="Link alla lista: chi lo apre vede e spunta gli stessi articoli"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Lista condivisa</button>
+        <button class="ghost" id="shop-share">Invia come testo</button>
+        <button class="ghost" id="shop-clear">Togli spuntati</button>
+      </div>
+      <p class="meta" id="shop-meta"></p>
+      <div class="status" id="shop-status" hidden></div>
+      <div id="shop-list"></div>
+      <div id="shop-tips" class="kb-card" hidden></div>
+      <details class="kb-card pantry" id="pantry">
+        <summary>Dispensa <span class="meta" id="pantry-n"></span></summary>
+        <p class="hint">Quello che hai già in casa viene tolto dalla lista. Senza quantità vale «sempre in casa» (es. olio, sale). Puoi aggiungere un articolo anche dalla lista con 🏠.</p>
+        <form class="pantry-add" id="pantry-form">
+          <input id="pantry-food" placeholder="Alimento" aria-label="Alimento" required>
+          <input id="pantry-qty" type="number" min="0" step="any" inputmode="decimal" placeholder="q.tà" aria-label="Quantità">
+          <input id="pantry-unit" list="pantry-units" value="g" aria-label="Unità">
+          <datalist id="pantry-units"><option value="g"><option value="ml"><option value="pz"></datalist>
+          <button class="primary" type="submit">Aggiungi</button>
+        </form>
+        <ul class="rows" id="pantry-list"></ul>
+      </details>
+    </section>
+
+    <!-- DIARIO -->
+    <section id="tab-diary" class="panel">
+      <div class="toolbar week-nav">
+        <button class="icon-btn" id="dy-prev" aria-label="Settimana precedente"><svg class="ic" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
+        <b id="dy-label" class="wk-label"></b>
+        <button class="icon-btn" id="dy-next" aria-label="Settimana successiva"><svg class="ic" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="dy-stats" id="dy-stats"></div>
+      <div class="kb-card">
+        <div class="kb-head"><b>Peso</b><span class="meta" id="dy-wmeta"></span></div>
+        <form class="dy-weight" id="dy-wform">
+          <input type="date" id="dy-wdate" aria-label="Data">
+          <input type="number" id="dy-wkg" step="0.1" min="20" max="300" inputmode="decimal" placeholder="kg" aria-label="Peso in kg">
+          <button class="primary" type="submit">Salva</button>
+        </form>
+        <div id="dy-chart"></div>
+      </div>
+      <div id="dy-days"></div>
+      <div class="toolbar">
+        <button class="ghost" id="dy-summary"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Riepilogo per il dietista</button>
+        <button class="ghost" id="dy-csv">Esporta CSV (4 settimane)</button>
+      </div>
+    </section>
+
+    <!-- PIANO -->
+    <section id="tab-plan" class="panel">
+      <div class="kb-card upload">
+        <svg class="ic up-ic" aria-hidden="true"><use href="#i-upload"/></svg>
+        <div>
+          <b>Carica il piano dieta</b>
+          <p class="hint">PDF, foto o immagini (anche più pagine) vengono letti solo su questo dispositivo, senza AI: i file non vengono inviati a nessuno. Per foto e scansioni si usa l'OCR (la prima volta scarica circa 13 MB). Pasti, alimenti e grammature riconosciuti si possono correggere qui sotto.</p>
+        </div>
+        <div class="up-btns">
+          <label class="primary file-btn">Scegli PDF<input type="file" id="plan-file" accept="application/pdf,.pdf" hidden></label>
+          <label class="ghost file-btn">Foto o immagine<input type="file" id="plan-img" accept="image/*" multiple hidden></label>
+          <button type="button" class="ghost" id="plan-new">Crea a mano</button>
+        </div>
+      </div>
+      <div class="status" id="plan-status" hidden></div>
+      <div id="plan-view"></div>
+    </section>
+
+    <footer class="foot" id="foot"></footer>
+  </main>
+
+  <!-- dettaglio pasto -->
+  <dialog id="meal-dlg" class="meal-dlg">
+    <form method="dialog" class="dlg-x"><button class="icon-btn" aria-label="Chiudi">✕</button></form>
+    <div id="meal-body"></div>
+  </dialog>
+
+  <!-- condivisione della lista -->
+  <dialog id="share-dlg">
+    <form method="dialog" class="settings">
+      <h3>Lista condivisa</h3>
+      <p class="hint">Chi apre questo link vede la lista della settimana, spunta gli articoli e ne aggiunge altri; tu vedi le modifiche qui. Non serve avere KitchenBort configurato.</p>
+      <input id="share-url" readonly aria-label="Link della lista" class="share-url">
+      <div class="sec-row">
+        <button type="button" class="primary" id="share-send">Condividi link</button>
+        <button type="button" class="ghost" id="share-copy">Copia</button>
+        <button type="button" class="ghost danger" id="share-stop">Smetti di condividere</button>
+      </div>
+      <div class="actions"><span></span><button value="ok" class="ghost">Chiudi</button></div>
+    </form>
+  </dialog>
+
+  <!-- impostazioni -->
+  <dialog id="set-dlg">
+    <form method="dialog" class="settings" id="set-form">
+      <h3>Impostazioni</h3>
+      <label>Chiave API Anthropic
+        <input type="password" id="set-key" placeholder="sk-ant-…" autocomplete="off">
+      </label>
+      <label class="check"><input type="checkbox" id="set-persist"> Ricorda la chiave su questo dispositivo</label>
+      <p class="hint">La chiave resta nel browser e viene inviata solo a api.anthropic.com. Crea la chiave su console.anthropic.com in un workspace con limite di spesa.</p>
+      <label>Modello
+        <select id="set-model">
+          <option value="claude-opus-5-5">Claude Opus 5.5 (consigliato)</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 (economico)</option>
+        </select>
+      </label>
+      <label>Persone a tavola <input type="number" id="set-people" min="1" max="12" value="1"></label>
+      <label>Città o zona (per prezzi e stagionalità)
+        <input type="text" id="set-city" placeholder="es. Milano">
+      </label>
+      <label>Supermercato preferito (facoltativo)
+        <input type="text" id="set-store" placeholder="es. Esselunga, Coop, Lidl">
+      </label>
+      <label>Preferenze o allergie
+        <input type="text" id="set-prefs" placeholder="es. niente coriandolo, cucina veloce">
+      </label>
+      <h4>Colori</h4>
+      <div class="pal-pick" id="pal-pick"><button type="button" data-pal="indaco" aria-pressed="false"><i style="background:linear-gradient(135deg,#4f46e5,#7c3aed,#06b6d4)"></i>Indaco</button><button type="button" data-pal="salvia" aria-pressed="false"><i style="background:linear-gradient(135deg,#2b7a4b,#4c9a3f,#a3b929)"></i>Salvia</button><button type="button" data-pal="pomodoro" aria-pressed="false"><i style="background:linear-gradient(135deg,#c92a2a,#e8590c,#f59f00)"></i>Pomodoro</button><button type="button" data-pal="mare" aria-pressed="false"><i style="background:linear-gradient(135deg,#1c4f9c,#1c7ed6,#22b8cf)"></i>Mare</button><button type="button" data-pal="melanzana" aria-pressed="false"><i style="background:linear-gradient(135deg,#5f3dc4,#862e9c,#d6336c)"></i>Melanzana</button></div>
+      <h4>Promemoria dei pasti</h4>
+      <label>Avviso prima del pasto
+        <select id="set-alarm">
+          <option value="0">nessuno</option><option value="5">5 minuti</option><option value="10">10 minuti</option>
+          <option value="15">15 minuti</option><option value="30">30 minuti</option><option value="60">1 ora</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="set-notify"> Notifiche dall'app</label>
+      <p class="hint" id="set-notify-hint">L'avviso viene aggiunto agli eventi esportati nel calendario (.ics): è il modo più affidabile, funziona anche ad app chiusa. Le notifiche dall'app arrivano solo mentre KitchenBort è aperta o in background; su iPhone servono l'app aggiunta alla schermata Home e iOS 16.4 o successivo.</p>
+      <h4>Sincronizza tra dispositivi</h4>
+      <p class="hint">Piano, menu, spesa, dispensa, diario e preferenze sugli altri tuoi dispositivi (telefono, tablet, computer). I dati vengono cifrati sul dispositivo con una chiave che solo tu conosci: il server non può leggerli.</p>
+      <p class="meta" id="sync-status">Non attiva.</p>
+      <div class="sync-key" id="sync-keybox" hidden><code id="sync-key"></code> <button type="button" class="linkbtn" id="sync-copy">Copia</button></div>
+      <div class="sec-row" id="sync-off">
+        <button type="button" class="primary" id="sync-new">Attiva su questo dispositivo</button>
+        <button type="button" class="ghost" id="sync-link">Ho già una chiave</button>
+      </div>
+      <div class="sec-row" id="sync-on" hidden>
+        <button type="button" class="ghost" id="sync-now">Sincronizza ora</button>
+        <button type="button" class="ghost danger" id="sync-stop">Disattiva qui</button>
+      </div>
+      <label class="check"><input type="checkbox" id="sync-api"> Sincronizza anche la chiave API Anthropic</label>
+      <h4>Dati</h4>
+      <div class="sec-row">
+        <button type="button" class="ghost" id="set-export">Esporta backup</button>
+        <label class="ghost file-btn">Importa backup<input type="file" id="set-import" accept="application/json,.json" hidden></label>
+        <button type="button" class="ghost danger" id="set-wipe">Elimina tutti i dati</button>
+      </div>
+      <div class="actions">
+        <button value="cancel" class="ghost">Annulla</button>
+        <button value="ok" class="primary" id="set-save">Salva</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
