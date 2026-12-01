@@ -317,10 +317,14 @@ await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi
   const n = await page.$$eval("#mv-list .variant", (l) => l.length);
   assert(n >= 3, `pochi piatti simili: ${n}`);
   assert((await page.textContent("#mv-list")).match(/stessi alimenti|equivalente calcolato|dal tuo piano/), "etichette assenti");
+  assert(await page.$$eval("#mv-list .variant", (l) => l.every((v) => v.querySelector(".kcal-delta"))), "calorie dei piatti simili assenti");
+  const sameKcal = await page.$$eval("#mv-list .variant", (l) => l.filter((v) => v.querySelector(".tag")?.textContent === "stessi alimenti").map((v) => v.querySelector(".kcal-delta").textContent));
+  assert(sameKcal.every((t) => t.includes("stesse calorie")), `stessi alimenti con calorie diverse: ${sameKcal.join(" | ")}`);
   await shot("similar");
   const t = await page.textContent("#mv-list .variant:first-child b");
   await page.click("#mv-list .variant:first-child [data-use]");
   await page.waitForFunction((x) => document.querySelector("#meal-body .meal-h")?.textContent === x, t);
+  assert(await page.isVisible("#meal-body .kcal-delta"), "confronto calorico con il pasto originale assente");
   await page.evaluate(() => document.querySelector("#meal-dlg").close());
   await page.click("[data-tab=shop]");
   await page.click("#shop-basic");
