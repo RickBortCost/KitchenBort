@@ -1,12 +1,12 @@
 import * as AI from "./ai.js";
 import * as Chef from "./chef.js";
-import { nutrients } from "./foods.js";
+import { nutrients, groupCat } from "./foods.js";
 import { SLOTS, parseItem } from "./pdfplan.js";
 import * as Diary from "./diary.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.10.0";
+export const VERSION = "1.11.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -81,6 +81,20 @@ $("#theme-btn").addEventListener("click", () => {
   try { localStorage.setItem("kb.theme", t); } catch {}
   applyTheme(t);
 });
+
+// ---------------------------------------------------------------- colori
+function applyPalette(p) {
+  if (!p || p === "indaco") delete document.documentElement.dataset.palette; else document.documentElement.dataset.palette = p;
+  document.querySelectorAll("#pal-pick [data-pal]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pal === (p || "indaco"))));
+}
+document.querySelectorAll("#pal-pick [data-pal]").forEach((b) => b.onclick = () => {
+  try { localStorage.setItem("kb.palette", b.dataset.pal); } catch {}
+  applyPalette(b.dataset.pal);
+});
+applyPalette((() => { try { return localStorage.getItem("kb.palette"); } catch { return null; } })());
+// pallino colorato per gruppo di alimenti
+const fgDot = (food) => { const c = groupCat(food); return c ? `<i class="fg fg-${c}" aria-hidden="true"></i>` : ""; };
+const FG_LEGEND = `<p class="fg-legend">${[["carbo", "cereali"], ["prot", "proteine"], ["legumi", "legumi"], ["verdura", "verdure"], ["frutta", "frutta"], ["latte", "latte e yogurt"], ["grassi", "grassi"]].map(([c, n]) => `<span><i class="fg fg-${c}"></i>${n}</span>`).join("")}</p>`;
 
 // ---------------------------------------------------------------- stato delle operazioni AI
 let busy = null;
@@ -169,7 +183,7 @@ const ALL_SLOTS = SLOTS.map((x) => [x.key, x.name]);
 const activityOf = (wd) => state.plan?.activities?.[wd] ?? "";
 
 function itemView(i) {
-  return `<li${/^quantità non letta/.test(i.note ?? "") ? ' class="warn"' : ""}><span>${esc(i.food)}${i.note ? ` <small>(${esc(i.note)})</small>` : ""}${i.alternatives?.length ? `<small class="alt">oppure ${i.alternatives.map((a) => esc(`${a.food}${a.qty != null ? ` ${prettyQty(a.qty, a.unit)}` : ""}`)).join(" · ")}</small>` : ""}</span><b>${esc(prettyQty(i.qty, i.unit))}</b></li>`;
+  return `<li${/^quantità non letta/.test(i.note ?? "") ? ' class="warn"' : ""}><span>${fgDot(i.food)}${esc(i.food)}${i.note ? ` <small>(${esc(i.note)})</small>` : ""}${i.alternatives?.length ? `<small class="alt">oppure ${i.alternatives.map((a) => esc(`${a.food}${a.qty != null ? ` ${prettyQty(a.qty, a.unit)}` : ""}`)).join(" · ")}</small>` : ""}</span><b>${esc(prettyQty(i.qty, i.unit))}</b></li>`;
 }
 function itemEdit(i, k) {
   return `<div class="ed-row" data-k="${k}">
@@ -219,6 +233,7 @@ function renderPlan() {
       <div class="slot-times">${p.slots.map((s) => `<label class="pill">${esc(s.name)} <input type="time" data-time="${esc(s.key)}" value="${esc(s.time)}" aria-label="Orario ${esc(s.name)}"></label>`).join("")}</div>
     </div>
     <h2>Menu del piano per giorno</h2>
+    ${FG_LEGEND}
     <div class="seg day-seg" id="plan-days">${names.map((n, i) => {
       const cnt = p.days.find((d) => d.weekday === i + 1)?.meals.length ?? 0;
       return `<button data-v="${i + 1}" class="${i + 1 === wd ? "on" : ""}${cnt ? "" : " none"}">${n}</button>`;
@@ -319,7 +334,7 @@ function mealCard(date, m, i) {
   return `<button class="meal" data-date="${esc(date)}" data-i="${i}">
     <span class="meal-slot">${esc(slotLabel(p, m.slot))} <small>${esc(slotTime(p, m.slot))}</small>${m.variant ? ` <span class="tag new">variante</span>` : ""}${statusChip(date, m.slot)}</span>
     <span class="meal-title">${esc(m.title)}</span>
-    <span class="meal-sub">${esc((m.items ?? []).map((x) => `${x.food} ${prettyQty(x.qty, x.unit)}`).join(" · "))}</span>
+    <span class="meal-sub">${(m.items ?? []).map((x) => `<span class="fi">${fgDot(x.food)}${esc(`${x.food} ${prettyQty(x.qty, x.unit)}`)}</span>`).join(" · ")}</span>
     ${mealKcalHtml(date, m, m.prep_min)}
   </button>`;
 }
@@ -398,7 +413,7 @@ function openMeal(date, i) {
     ${statusBar(date, m.slot)}
     ${m.variant ? `<p class="hint">Variante${m.why ? `: ${esc(m.why)}` : ""}${safeUrl(m.source_url) ? ` · <a href="${esc(safeUrl(m.source_url))}" target="_blank" rel="noopener noreferrer">${esc(m.source_title || "fonte")}</a>` : ""}</p>` : ""}
     <h4>Ingredienti e dosi${settings().people > 1 ? ` <small class="meta">(per persona)</small>` : ""}</h4>
-    <ul class="ing">${(m.items ?? []).map((x) => `<li><span>${esc(x.food)}</span><b>${esc(prettyQty(x.qty, x.unit))}</b></li>`).join("")}</ul>
+    <ul class="ing">${(m.items ?? []).map((x) => `<li><span>${fgDot(x.food)}${esc(x.food)}</span><b>${esc(prettyQty(x.qty, x.unit))}</b></li>`).join("")}</ul>
     ${m.recipe?.length ? `<h4>Preparazione${m.prep_min ? ` · ${esc(m.prep_min)} min` : ""}</h4><ol class="steps">${m.recipe.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
     ${m.tips ? `<p class="kb-tip">💡 ${esc(m.tips)}</p>` : ""}
     ${nutriHtml(m.items)}
@@ -422,7 +437,7 @@ function openMeal(date, i) {
           <b>${esc(v.title)}</b>${v.kind ? ` <span class="tag new">${esc(KIND[v.kind] ?? v.kind)}</span>` : ""}
           ${v.why ? `<p class="hint">${esc(v.why)}</p>` : ""}
           ${deltaHtml(kcalDelta(v.items, refItems))}
-          <ul class="ing">${(v.items ?? []).map((x) => `<li><span>${esc(x.food)}</span><b>${esc(prettyQty(x.qty, x.unit))}</b></li>`).join("")}</ul>
+          <ul class="ing">${(v.items ?? []).map((x) => `<li><span>${fgDot(x.food)}${esc(x.food)}</span><b>${esc(prettyQty(x.qty, x.unit))}</b></li>`).join("")}</ul>
           ${v.recipe?.length ? `<details><summary>Preparazione${v.prep_min ? ` · ${esc(v.prep_min)} min` : ""}</summary><ol class="steps">${v.recipe.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></details>` : ""}
           <div class="sec-row">
             <button class="primary" data-use="${k}">Usa questo piatto</button>

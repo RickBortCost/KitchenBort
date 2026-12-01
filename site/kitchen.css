@@ -161,3 +161,32 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 .kd { font-weight: 700; } .kd.ok { color: var(--up); } .kd.warn { color: color-mix(in srgb, var(--star) 75%, var(--text)); }
 .wk-day h3 .dk { font-weight: 600; font-size: 12px; color: var(--muted); text-transform: none; white-space: nowrap; }
 .wk-day h3 .dk.warn { color: color-mix(in srgb, var(--star) 75%, var(--text)); } .wk-day h3 .dk.ok { color: var(--up); }
+
+/* palette di colori (Impostazioni → Colori) */
+#grad-stroke stop:nth-child(1) { stop-color: var(--g1, #6366f1); } #grad-stroke stop:nth-child(2) { stop-color: var(--g2, #8b5cf6); } #grad-stroke stop:nth-child(3) { stop-color: var(--g3, #06b6d4); }
+.primary { box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--accent) 80%, transparent); }
+.brand img { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent); }
+:root[data-palette="salvia"] { --accent: #2b7a4b; --accent2: #7cb342; --grad: linear-gradient(135deg, #2b7a4b 0%, #4c9a3f 50%, #a3b929 100%); --g1: #2b7a4b; --g2: #4c9a3f; --g3: #a3b929; --chip: color-mix(in srgb, #2b7a4b 9%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-palette="salvia"]:not([data-theme="light"]) { --accent: #6fcf97; --accent2: #b5d86a; --grad: linear-gradient(135deg, #3fa56a 0%, #6dbb4f 50%, #b9cf3d 100%); --g1: #3fa56a; --g2: #6dbb4f; --g3: #b9cf3d; --chip: color-mix(in srgb, #6fcf97 14%, #0f1729); } }
+:root[data-palette="salvia"][data-theme="dark"] { --accent: #6fcf97; --accent2: #b5d86a; --grad: linear-gradient(135deg, #3fa56a 0%, #6dbb4f 50%, #b9cf3d 100%); --g1: #3fa56a; --g2: #6dbb4f; --g3: #b9cf3d; --chip: color-mix(in srgb, #6fcf97 14%, #0f1729); }
+:root[data-palette="pomodoro"] { --accent: #c2410c; --accent2: #f59f00; --grad: linear-gradient(135deg, #c92a2a 0%, #e8590c 50%, #f59f00 100%); --g1: #c92a2a; --g2: #e8590c; --g3: #f59f00; --chip: color-mix(in srgb, #c2410c 9%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-palette="pomodoro"]:not([data-theme="light"]) { --accent: #ff8a5c; --accent2: #ffc078; --grad: linear-gradient(135deg, #e03131 0%, #f76707 50%, #fab005 100%); --g1: #e03131; --g2: #f76707; --g3: #fab005; --chip: color-mix(in srgb, #ff8a5c 14%, #0f1729); } }
+:root[data-palette="pomodoro"][data-theme="dark"] { --accent: #ff8a5c; --accent2: #ffc078; --grad: linear-gradient(135deg, #e03131 0%, #f76707 50%, #fab005 100%); --g1: #e03131; --g2: #f76707; --g3: #fab005; --chip: color-mix(in srgb, #ff8a5c 14%, #0f1729); }
+:root[data-palette="mare"] { --accent: #0b6e8a; --accent2: #15aabf; --grad: linear-gradient(135deg, #1c4f9c 0%, #1c7ed6 50%, #22b8cf 100%); --g1: #1c4f9c; --g2: #1c7ed6; --g3: #22b8cf; --chip: color-mix(in srgb, #0b6e8a 9%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-palette="mare"]:not([data-theme="light"]) { --accent: #5cc8e6; --accent2: #66d9e8; --grad: linear-gradient(135deg, #3b7ddd 0%, #3d9be9 50%, #3bc9db 100%); --g1: #3b7ddd; --g2: #3d9be9; --g3: #3bc9db; --chip: color-mix(in srgb, #5cc8e6 14%, #0f1729); } }
+:root[data-palette="mare"][data-theme="dark"] { --accent: #5cc8e6; --accent2: #66d9e8; --grad: linear-gradient(135deg, #3b7ddd 0%, #3d9be9 50%, #3bc9db 100%); --g1: #3b7ddd; --g2: #3d9be9; --g3: #3bc9db; --chip: color-mix(in srgb, #5cc8e6 14%, #0f1729); }
+:root[data-palette="melanzana"] { --accent: #7b2d8e; --accent2: #d6336c; --grad: linear-gradient(135deg, #5f3dc4 0%, #862e9c 50%, #d6336c 100%); --g1: #5f3dc4; --g2: #862e9c; --g3: #d6336c; --chip: color-mix(in srgb, #7b2d8e 9%, #fff); }
+@media (prefers-color-scheme: dark) { :root[data-palette="melanzana"]:not([data-theme="light"]) { --accent: #d49bf0; --accent2: #f783ac; --grad: linear-gradient(135deg, #7950f2 0%, #ae3ec9 50%, #f06595 100%); --g1: #7950f2; --g2: #ae3ec9; --g3: #f06595; --chip: color-mix(in srgb, #d49bf0 14%, #0f1729); } }
+:root[data-palette="melanzana"][data-theme="dark"] { --accent: #d49bf0; --accent2: #f783ac; --grad: linear-gradient(135deg, #7950f2 0%, #ae3ec9 50%, #f06595 100%); --g1: #7950f2; --g2: #ae3ec9; --g3: #f06595; --chip: color-mix(in srgb, #d49bf0 14%, #0f1729); }
+
+/* gruppi di alimenti */
+.fg { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex: none; background: var(--muted); }
+.fg-carbo { background: #e8a33d; } .fg-prot { background: #e5484d; } .fg-legumi { background: #a86b32; } .fg-verdura { background: #2f9e44; }
+.fg-frutta { background: #f76707; } .fg-latte { background: #4dabf7; } .fg-grassi { background: #a9a21f; } .fg-acqua { background: #66d9e8; }
+.fg-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+.fi { white-space: nowrap; }
+.pal-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.pal-pick button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 10px 5px 6px; cursor: pointer; font-size: 13px; color: var(--text); }
+.pal-pick button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.pal-pick i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
+
