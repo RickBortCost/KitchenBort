@@ -101,3 +101,10 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 .ed-note { width: 100%; margin: 8px 0 2px; }
 .unparsed summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 420px) { .ed-row { grid-template-columns: minmax(0, 1fr) 4.4em 4.6em auto; gap: 4px; } .ed-row input { padding: 8px 6px; } }
+
+/* attività fisica e quantità da controllare */
+.act-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-weight: 600; font-size: 14px; }
+.act-row input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+.wk-day h3 .act { font-weight: 500; font-size: 12px; color: var(--muted); text-transform: none; white-space: nowrap; }
+.ing li.warn { background: color-mix(in srgb, var(--star) 14%, transparent); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+.ing li.warn small { color: color-mix(in srgb, var(--star) 70%, var(--text)); }

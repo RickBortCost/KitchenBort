@@ -1,10 +1,11 @@
 import * as AI from "./ai.js";
 import * as Chef from "./chef.js";
 import { nutrients } from "./foods.js";
+import { SLOTS } from "./pdfplan.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl } from "./logic.js";
 
-export const VERSION = "1.3.0";
+export const VERSION = "1.4.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -126,7 +127,7 @@ async function importPlan(kind, files) {
     const n = plan.unparsed?.length ?? 0;
     const src = kind === "pdf" ? (ocrPages ? "dal PDF (con OCR)" : "dal PDF") : files.length > 1 ? `da ${files.length} immagini (OCR)` : "dall'immagine (OCR)";
     setStatus(st, plan.stats.items
-      ? `Letti ${src}: ${plan.stats.days ? `${plan.stats.days} giorni, ` : ""}${plan.stats.slots} pasti, ${plan.stats.items} alimenti. ${ocrPages ? "Il testo è stato riconosciuto da immagine: <b>controlla con attenzione alimenti e grammature</b>" : "Controlla e correggi qui sotto"}${n ? ` (${n} righe non riconosciute sono in fondo)` : ""}.`
+      ? `Letti ${src}: ${plan.stats.days ? `${plan.stats.days} giorni, ` : ""}${plan.stats.slots} pasti, ${plan.stats.items} alimenti${Object.keys(plan.activities ?? {}).length ? ", attività fisica" : ""}.${plan.stats.missingQty ? ` <b>${plan.stats.missingQty} alimenti senza quantità letta</b> (segnati in arancione).` : ""} ${ocrPages ? "Il testo è stato riconosciuto da immagine: <b>controlla con attenzione alimenti e grammature</b>" : "Controlla e correggi qui sotto"}${n ? ` (${n} righe non riconosciute sono in fondo)` : ""}.`
       : `Non ho riconosciuto pasti e grammature ${src}: ho creato un piano vuoto da compilare. Il testo letto è in fondo alla pagina.`, plan.stats.items ? "ok" : "err");
     render();
   } catch (e) { setStatus(st, pdfError(e), "err"); }
@@ -147,15 +148,15 @@ let editing = null; // "giorno|pasto" in modifica
 const savePlan = () => ls.set("plan", state.plan);
 function ensureSlot(p, key) {
   if (p.slots.some((s) => s.key === key)) return;
-  const order = ["colazione", "spuntino_mattina", "pranzo", "merenda", "cena", "dopocena"];
-  const def = { colazione: ["Colazione", "07:30"], spuntino_mattina: ["Spuntino mattina", "10:30"], pranzo: ["Pranzo", "13:00"], merenda: ["Merenda", "16:30"], cena: ["Cena", "20:00"], dopocena: ["Dopocena", "22:00"] }[key];
-  p.slots.push({ key, name: def[0], time: def[1] });
+  const order = SLOTS.map((x) => x.key);
+  p.slots.push({ ...SLOTS.find((x) => x.key === key) });
   p.slots.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
 }
-const ALL_SLOTS = [["colazione", "Colazione"], ["spuntino_mattina", "Spuntino mattina"], ["pranzo", "Pranzo"], ["merenda", "Merenda"], ["cena", "Cena"], ["dopocena", "Dopocena"]];
+const ALL_SLOTS = SLOTS.map((x) => [x.key, x.name]);
+const activityOf = (wd) => state.plan?.activities?.[wd] ?? "";
 
 function itemView(i) {
-  return `<li><span>${esc(i.food)}${i.note ? ` <small>(${esc(i.note)})</small>` : ""}${i.alternatives?.length ? `<small class="alt">oppure ${i.alternatives.map((a) => esc(`${a.food}${a.qty != null ? ` ${prettyQty(a.qty, a.unit)}` : ""}`)).join(" · ")}</small>` : ""}</span><b>${esc(prettyQty(i.qty, i.unit))}</b></li>`;
+  return `<li${/^quantità non letta/.test(i.note ?? "") ? ' class="warn"' : ""}><span>${esc(i.food)}${i.note ? ` <small>(${esc(i.note)})</small>` : ""}${i.alternatives?.length ? `<small class="alt">oppure ${i.alternatives.map((a) => esc(`${a.food}${a.qty != null ? ` ${prettyQty(a.qty, a.unit)}` : ""}`)).join(" · ")}</small>` : ""}</span><b>${esc(prettyQty(i.qty, i.unit))}</b></li>`;
 }
 function itemEdit(i, k) {
   return `<div class="ed-row" data-k="${k}">
@@ -209,6 +210,7 @@ function renderPlan() {
       const cnt = p.days.find((d) => d.weekday === i + 1)?.meals.length ?? 0;
       return `<button data-v="${i + 1}" class="${i + 1 === wd ? "on" : ""}${cnt ? "" : " none"}">${n}</button>`;
     }).join("")}</div>
+    <label class="act-row">Attività fisica <input id="plan-act" value="${esc(activityOf(wd))}" placeholder="es. Crossfit, corsa, pausa"></label>
     <div class="meal-list" id="plan-meals">${sortMeals(p, day.meals).map((m) => editing === `${wd}|${m.slot}` ? mealEditCard(p, wd, m) : `
       <div class="kb-card" data-slot="${esc(m.slot)}">
         <div class="kb-head"><b>${esc(slotLabel(p, m.slot))}</b><span><span class="meta">${esc(slotTime(p, m.slot))}</span> <button class="linkbtn ed-open" type="button">Modifica</button></span></div>
@@ -225,6 +227,7 @@ function renderPlan() {
     <button class="ghost danger" id="plan-del">Rimuovi il piano</button>`;
 
   el.querySelectorAll("#plan-days button").forEach((b) => b.onclick = () => { editing = null; ss.set("planDay", b.dataset.v); renderPlan(); });
+  $("#plan-act").onchange = (e) => { p.activities = { ...(p.activities ?? {}), [wd]: e.target.value.trim() }; if (!p.activities[wd]) delete p.activities[wd]; savePlan(); };
   el.querySelectorAll("[data-time]").forEach((i) => i.onchange = () => { const s = p.slots.find((x) => x.key === i.dataset.time); if (s && /^\d{2}:\d{2}$/.test(i.value)) { s.time = i.value; savePlan(); } });
   $("#plan-rename").onclick = () => { const t = prompt("Nome del piano", p.title ?? ""); if (t?.trim()) { p.title = t.trim(); savePlan(); renderPlan(); } };
   $("#plan-add-slot")?.addEventListener("change", (e) => {
@@ -285,7 +288,7 @@ function renderWeek() {
   const today = isoDate(new Date());
   grid.innerHTML = w.days.map((d) => `
     <div class="wk-day${d.date === today ? " is-today" : ""}">
-      <h3>${esc(dayName(d.date, { weekday: "long", day: "numeric" }))}</h3>
+      <h3>${esc(dayName(d.date, { weekday: "long", day: "numeric" }))}${activityOf(weekdayOf(d.date)) ? ` <span class="act">🏃 ${esc(activityOf(weekdayOf(d.date)))}</span>` : ""}</h3>
       ${sortMeals(state.plan, d.meals).map((m) => mealCard(d.date, m, d.meals.indexOf(m))).join("")}
     </div>`).join("");
 }
@@ -410,7 +413,7 @@ function nutriHtml(items) {
 // ---------------------------------------------------------------- OGGI
 function renderToday() {
   const today = isoDate(new Date());
-  $("#today-title").textContent = dayName(today);
+  $("#today-title").textContent = dayName(today) + (activityOf(weekdayOf(today)) ? ` · 🏃 ${activityOf(weekdayOf(today))}` : "");
   $("#today-kcal").textContent = state.plan?.kcal ? `piano: ${Math.round(state.plan.kcal)} kcal` : "";
   const el = $("#today-list");
   if (!state.plan) { el.innerHTML = noPlanHtml; return; }

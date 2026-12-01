@@ -67,7 +67,7 @@ export function extractJson(text) {
 }
 
 // solo i dati utili al menu (niente righe non riconosciute, nome del file, statistiche)
-const planForAI = (p) => ({ title: p.title, kcal: p.kcal, slots: p.slots, days: p.days, equivalences: p.equivalences, rules: p.rules });
+const planForAI = (p) => ({ title: p.title, kcal: p.kcal, slots: p.slots, days: p.days, equivalences: p.equivalences, rules: p.rules, activities: p.activities ?? {} });
 
 const today = () => new Date().toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 

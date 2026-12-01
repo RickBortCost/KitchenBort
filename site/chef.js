@@ -192,6 +192,9 @@ const T = [
   { id: "frutta", need: (r) => r.frutta && !r.cer && !r.yogurt, slots: ["colazione", "spuntino_mattina", "merenda", "pranzo", "cena"], min: 2,
     title: (r) => `${cap(first(r, "frutta")._food?.generic ? `frutta di stagione${r.seasonFruit ? ` (${r.seasonFruit})` : ""}` : nm(first(r, "frutta")))}${r.guscio ? ` e ${nm(first(r, "guscio"))}` : ""}`,
     steps: () => [] },
+  { id: "pinzimonio", need: (r) => r.crudo && !r.carb && !prot(r), slots: ["pre_colazione", "pre_pranzo", "pre_cena"], min: 5,
+    title: (r) => `${cap(nm(first(r, "crudo")) === "verdura" ? "verdura cruda" : nm(first(r, "crudo")))} in pinzimonio`,
+    steps: (r) => [`Lava e taglia ${nm(first(r, "crudo")) === "verdura" ? "la verdura cruda di stagione" : nm(first(r, "crudo"))} (${qtyTxt(first(r, "crudo"))}) a bastoncini o a foglie.`, "Condisci con limone o aceto, sale ed erbe; olio solo se previsto dal piano.", "Mangiala prima del pasto per aumentare il senso di sazietà."] },
   { id: "guscio", need: (r) => r.guscio && !r.frutta && !r.cer && !r.yogurt && !r.latte, slots: ["colazione", "spuntino_mattina", "merenda"], min: 1,
     title: (r) => cap(nm(first(r, "guscio"))), steps: () => [] },
 ];
@@ -199,19 +202,22 @@ const T = [
 function render(t, r) {
   const steps = t.steps(r).filter(Boolean);
   const cr = r.crudo?.[0];
-  if (cr) steps.unshift(`Prima del pasto: ${nm(cr) === "verdura" ? "verdura cruda di stagione" : nm(cr)} (${qtyTxt(cr)}) in pinzimonio o in insalata, senza condimenti grassi.`);
+  if (cr && !String(r.slot).startsWith("pre_")) steps.unshift(`Prima del pasto: ${nm(cr) === "verdura" ? "verdura cruda di stagione" : nm(cr)} (${qtyTxt(cr)}) in pinzimonio o in insalata, senza condimenti grassi.`);
   return { title: cap(t.title(r).replace(/\s+/g, " ").trim()), recipe: steps, prep_min: t.min, tpl: t.id };
 }
 export function dishesFor(meal, { slot = meal.slot, month = new Date().getMonth() + 1 } = {}) {
   const items = (meal.items ?? []).filter((i) => findFood(i.food)?.group !== "acqua");
   const r = roles(items);
-  r.month = month;
+  r.month = month; r.slot = slot;
+  // prima del pasto la verdura si mangia cruda
+  if (String(slot).startsWith("pre_") && r.verdura) { r.crudo = [...(r.crudo ?? []), ...r.verdura]; delete r.verdura; }
   r.seasonFruit = seasonal("frutta", month, 3).map((f) => f.key).join(", ");
   const ok = T.filter((t) => (t.slots.includes(slot) || (slot === "spuntino" && t.slots.includes("merenda"))) && t.need(r));
   return ok.map((t) => render(t, r));
 }
 export function fallbackDish(meal) {
-  const names = (meal.items ?? []).filter((i) => findFood(i.food)?.group !== "acqua").map((i) => clean(i.food));
+  let names = (meal.items ?? []).filter((i) => findFood(i.food)?.group !== "acqua").map((i) => clean(i.food));
+  if (!names.length) names = (meal.items ?? []).map((i) => `${clean(i.food)}${i.qty != null ? ` ${qtyTxt(i)}` : ""}`);
   return { title: names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : ""), recipe: [], prep_min: 0, tpl: "elenco" };
 }
 
@@ -227,7 +233,7 @@ export function tipsFor(meal, month = new Date().getMonth() + 1) {
     if (/acqua/i.test(it.food)) continue;
   }
   const w = (meal.items ?? []).find((i) => findFood(i.food)?.group === "acqua");
-  if (w) tips.push(`Ricorda: ${clean(w.food).toLowerCase()} ${qtyTxt(w)}${w.note ? ` (${w.note})` : ""}`);
+  if (w && !String(meal.slot).startsWith("pre_")) tips.push(`Ricorda: ${clean(w.food).toLowerCase()} ${qtyTxt(w)}${w.note ? ` (${w.note})` : ""}`);
   return tips;
 }
 
@@ -240,7 +246,7 @@ export function similarDishes(meal, { plan, prefs, weekday, month = new Date().g
   for (const d of dishesFor({ ...meal, items: base }, { month }).slice(0, 3))
     add({ ...d, items: base, why: "Stessi alimenti e grammature del piano, preparazione diversa.", kind: "preparazione" });
   // 2. sostituzione di un alimento principale con un equivalente
-  const mainOrder = ["carb", "pesce", "pesce_scatola", "carne", "legumi", "uova", "formaggio", "patate", "polenta", "cer", "latte", "yogurt", "frutta", "guscio", "crema", "purea", "verdura"];
+  const mainOrder = ["carb", "pesce", "pesce_scatola", "carne", "legumi", "uova", "formaggio", "patate", "polenta", "cer", "latte", "yogurt", "frutta", "guscio", "crema", "purea", "verdura", "crudo"];
   const r = roles(base);
   const mains = mainOrder.flatMap((k) => r[k] ?? []).slice(0, 4);
   for (const it of mains) {
