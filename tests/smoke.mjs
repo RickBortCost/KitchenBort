@@ -317,6 +317,21 @@ await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi
   const sec = await page.$$eval("#shop-list h2", (l) => l.map((x) => x.textContent));
   assert(sec.includes("Frutta e verdura") && sec.length >= 3, `reparti: ${sec.join(", ")}`);
   assert((await page.textContent("#shop-list")).includes("×"), "confezioni assenti");
+  // dispensa: "ce l'ho già" sposta l'articolo e la lista si aggiorna
+  const first = await page.getAttribute("#shop-list [data-have]", "data-have");
+  await page.click("#shop-list [data-have]");
+  await page.waitForSelector("#shop-list .covered");
+  assert((await page.textContent("#shop-list .covered")).includes(first), "articolo non in «Già in dispensa»");
+  assert((await page.textContent("#pantry-list")).includes(first), "articolo non in dispensa");
+  await page.click("#pantry summary");
+  await page.fill("#pantry-food", "Olio extravergine d'oliva");
+  await page.click("#pantry-form button");
+  assert((await page.textContent("#pantry-list")).includes("sempre in casa"), "dispensa: voce «sempre in casa» assente");
+  // preparazioni anticipate nella settimana
+  await page.click("[data-tab=week]");
+  assert(await page.isVisible("#wk-prep"), "preparazioni anticipate assenti");
+  await page.click("#wk-prep summary");
+  assert((await page.textContent("#wk-prep-body")).includes("Domenica"), "sessione della domenica assente");
   await page.click("[data-tab=today]");
   assert(requests.length === before, "nessuna richiesta a Claude senza AI");
 });

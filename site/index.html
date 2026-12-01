@@ -80,6 +80,7 @@
       <p class="meta" id="wk-meta"></p>
       <div class="status" id="wk-status" hidden></div>
       <div id="wk-grid" class="wk-grid"></div>
+      <details class="kb-card prep" id="wk-prep" hidden><summary>Preparazioni anticipate</summary><div id="wk-prep-body"></div></details>
     </section>
 
     <!-- SPESA -->
@@ -98,6 +99,18 @@
       <div class="status" id="shop-status" hidden></div>
       <div id="shop-list"></div>
       <div id="shop-tips" class="kb-card" hidden></div>
+      <details class="kb-card pantry" id="pantry">
+        <summary>Dispensa <span class="meta" id="pantry-n"></span></summary>
+        <p class="hint">Quello che hai già in casa viene tolto dalla lista. Senza quantità vale «sempre in casa» (es. olio, sale). Puoi aggiungere un articolo anche dalla lista con 🏠.</p>
+        <form class="pantry-add" id="pantry-form">
+          <input id="pantry-food" placeholder="Alimento" aria-label="Alimento" required>
+          <input id="pantry-qty" type="number" min="0" step="any" inputmode="decimal" placeholder="q.tà" aria-label="Quantità">
+          <input id="pantry-unit" list="pantry-units" value="g" aria-label="Unità">
+          <datalist id="pantry-units"><option value="g"><option value="ml"><option value="pz"></datalist>
+          <button class="primary" type="submit">Aggiungi</button>
+        </form>
+        <ul class="rows" id="pantry-list"></ul>
+      </details>
     </section>
 
     <!-- PIANO -->

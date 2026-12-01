@@ -5,7 +5,7 @@ import { extractJson } from "../site/ai.js";
 import { PLAN, weekFor } from "./fixtures.mjs";
 import { parsePlanLines, textToLines, parseItem, groupLines } from "../site/pdfplan.js";
 import { findFood, nutrients, FOODS, GROUPS } from "../site/foods.js";
-import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal } from "../site/chef.js";
+import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log(`✓ ${name}`); };
@@ -224,6 +224,26 @@ t("schema a colonne: pasti dentro i giorni, intestazioni unite dall'OCR, celle a
     assert.equal(p.activities[d + 1], d % 2 ? "Pausa" : "Corsa");
   }
   assert.deepEqual(p.slots.map((s) => s.name), ["Prima di pranzo", "Pranzo"]);
+});
+
+t("dispensa: copre tutto, in parte o «sempre in casa»", () => {
+  const r = applyPantry([{ food: "Olio extravergine", qty: 140, unit: "g" }, { food: "Pasta integrale", qty: 560, unit: "g" }, { food: "Zucchine", qty: 1400, unit: "g" }],
+    { "olio extravergine": { food: "Olio", qty: null, unit: "g" }, "pasta integrale": { food: "Pasta integrale", qty: 500, unit: "g" } });
+  assert.deepEqual(r.items.map((i) => [i.food, i.qty]), [["Pasta integrale", 60], ["Zucchine", 1400]]);
+  assert.deepEqual(r.covered.map((i) => i.food), ["Olio extravergine", "Pasta integrale"]);
+});
+
+t("cucina anticipata: cereali, verdure, frutta a guscio, pesce da congelare", () => {
+  const day = (riso, pesce) => ({ meals: [{ slot: "pranzo", items: [{ food: "Riso basmati", qty: riso, unit: "g" }, { food: "Verdura cotta", qty: 100, unit: "g" }] },
+    { slot: "merenda", items: [{ food: "Frutta a guscio", qty: 20, unit: "g" }] }, { slot: "cena", items: [{ food: pesce, qty: 200, unit: "g" }] }] });
+  const w = { days: [day(70, "Merluzzo"), day(80, "Orata"), day(70, "Merluzzo"), day(70, "Merluzzo"), day(70, "Merluzzo"), day(70, "Merluzzo"), day(70, "Merluzzo")] };
+  const p = prepPlan(w, { people: 1 });
+  assert.equal(p.length, 2);
+  assert.match(p[0].tasks[0], /^Cuoci 220 g \(a crudo\) di riso basmati/);
+  assert.ok(p[0].tasks.some((t) => /300 g di verdure/.test(t)));
+  assert.ok(p[0].tasks.some((t) => /3 × 20 g/.test(t)));
+  assert.ok(p[0].tasks.some((t) => /congela \(mar: orata 200 g; mer: merluzzo 200 g\)/.test(t)));
+  assert.match(p[1].tasks[0], /280 g/);
 });
 
 console.log(`${n} test superati`);

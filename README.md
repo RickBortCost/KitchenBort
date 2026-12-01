@@ -9,6 +9,8 @@ Web app (anche mobile, installabile come PWA) con la stessa interfaccia di [Bort
 - **Valori indicativi**: calorie, proteine, carboidrati e grassi stimati per pasto e per giorno dalla banca dati locale (circa 140 alimenti, valori da tabelle di composizione italiane arrotondati).
 - **Calendario Google**: ogni pasto ha il pulsante "Aggiungi a Google Calendar". **Esporta .ics** scarica tutta la settimana, da importare in Google Calendar (Impostazioni → Importa ed esporta), Apple Calendar o Outlook.
 - **Lista della spesa**: somma le quantità della settimana per il numero di persone e la ordina per reparto con le confezioni da comprare, i prodotti di stagione per «frutta» e «verdura» generiche e consigli di conservazione (senza AI). **Con AI e prezzi** aggiunge formati e prezzi indicativi dal web. Gli articoli si spuntano e la lista si può condividere.
+- **Dispensa**: quello che hai già in casa viene tolto dalla lista della spesa (tutto o in parte; «sempre in casa» per olio, sale…). Si aggiunge a mano o dalla lista con 🏠.
+- **Preparazioni anticipate**: dal menu della settimana, cosa cucinare la domenica (per lunedì–mercoledì) e il mercoledì sera (per giovedì–domenica): cereali da cuocere in una volta, verdure da cuocere, sacchetti di frutta a guscio già pesati, pesce e carne da porzionare e congelare.
 - **Oggi**: i pasti del giorno.
 - Tema chiaro/scuro, uso offline dei dati salvati, backup e ripristino in JSON.
 

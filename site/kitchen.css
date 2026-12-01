@@ -108,3 +108,14 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 .wk-day h3 .act { font-weight: 500; font-size: 12px; color: var(--muted); text-transform: none; white-space: nowrap; }
 .ing li.warn { background: color-mix(in srgb, var(--star) 14%, transparent); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
 .ing li.warn small { color: color-mix(in srgb, var(--star) 70%, var(--text)); }
+
+/* dispensa e preparazioni anticipate */
+.pantry summary, .prep summary { cursor: pointer; font-weight: 700; }
+.pantry-add { display: grid; grid-template-columns: minmax(0, 1fr) 5em 4.5em auto; gap: 6px; margin: 8px 0; }
+.pantry-add input { min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+.pantry .rows li { grid-template-columns: 1fr auto auto; }
+.rows.shop .px { display: inline-flex; align-items: center; gap: 6px; }
+.have { border: 0; background: none; cursor: pointer; font-size: 16px; padding: 2px; opacity: .55; }
+.have:hover { opacity: 1; }
+.rows.covered li { opacity: .7; }
+.prep h4 { margin: 12px 0 4px; }
