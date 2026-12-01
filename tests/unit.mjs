@@ -198,4 +198,32 @@ t("spesa senza AI: reparti, confezioni, voci unite", () => {
   assert.equal(sh.sections[0].name, "Frutta e verdura");
 });
 
+t("schema a colonne: pasti dentro i giorni, intestazioni unite dall'OCR, celle a capo, attività", () => {
+  const W = (str, x, y, w = str.length * 9, h = 14) => ({ str, x, y, w, h });
+  const col = (d) => 60 + d * 330; // inizio colonna del giorno d (0 = lunedì)
+  const items = [
+    // intestazione con riquadri alti (come letta dall'OCR): le celle dei giorni si fondono ("Lunedì Martedì Mercoledì…")
+    ...["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"].map((g, i) => W(g, col(i) + 120, -100, g.length * 9, 200)),
+    ...[0, 1, 2, 3, 4, 5, 6].flatMap((d) => [
+      W("Prima", col(d), -140), W("di", col(d) + 55, -140), W("Pranzo..", col(d) + 80, -140),
+      W("Verdura", col(d) + 15, -170), W("Cruda", col(d) + 90, -170), W("100g", col(d) + 150, -170),
+      W("Pranzo", col(d), -200),
+      W("Sgombro", col(d) + 15, -230), W("O", col(d) + 90, -230), W("Maccarello", col(d) + 105, -230), W("In", col(d) + 210, -230),
+      W("Scatola", col(d) + 15, -250), W(`${100 + d * 10}g`, col(d) + 85, -250),
+      W("Fette", col(d) + 15, -280), W("Biscottate", col(d) + 65, -280),
+      W("Integrali", col(d) + 15, -300), W("30g", col(d) + 100, -300),
+      W("Attività", col(d), -340), W("fisica", col(d) + 75, -340),
+      W(d % 2 ? "Pausa" : "Corsa", col(d), -370),
+    ]),
+  ];
+  const p = parsePlanLines(groupLines(items));
+  for (let d = 0; d < 7; d++) {
+    const day = p.days[d];
+    assert.deepEqual(day.meals.map((m) => m.slot), ["pre_pranzo", "pranzo"], `giorno ${d + 1}`);
+    assert.deepEqual(day.meals[1].items.map((i) => [i.food, i.qty]), [["Sgombro O Maccarello In Scatola", 100 + d * 10], ["Fette Biscottate Integrali", 30]], `giorno ${d + 1}`);
+    assert.equal(p.activities[d + 1], d % 2 ? "Pausa" : "Corsa");
+  }
+  assert.deepEqual(p.slots.map((s) => s.name), ["Prima di pranzo", "Pranzo"]);
+});
+
 console.log(`${n} test superati`);

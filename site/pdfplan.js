@@ -434,9 +434,13 @@ export function parsePlanLines(lines, fileName = "") {
     if (kcal == null) { const k = text.match(/(\d{3,4}(?:[.,]\d)?)\s*(kcal|calorie|cal)\b/i); if (k) kcal = Math.round(num(k[1])); }
 
     // intestazione di tabella: almeno 3 celle con nomi di giorno (o di pasto)
-    const dayCells = L.cells.map((c) => ({ x: c.x, x2: c.x2 ?? c.x, key: dayOf(c.text), short: c.text.replace(BULLET, "").length < 25 })).filter((c) => c.key && c.short);
+    // giorni cercati parola per parola: l'OCR può unire due intestazioni vicine in una cella ("Lunedì Martedì")
+    const words = (L.items ?? []).map((w) => ({ x: w.x, x2: w.x + (w.w || 0), t: w.str.replace(/^[^a-zà-ü]+|[^a-zà-ü]+$/gi, "") })).filter((w) => w.t);
+    const dayWords = words.map((w) => ({ ...w, key: /^(luned|marted|mercoled|gioved|venerd|sabato|domenica)/i.test(w.t) ? dayOf(w.t) : null })).filter((w) => w.key);
+    const dayCells = dayWords.length >= 3 && words.length - dayWords.length <= 2 ? dayWords
+      : L.cells.map((c) => ({ x: c.x, x2: c.x2 ?? c.x, key: dayOf(c.text), short: c.text.replace(BULLET, "").length < 25 })).filter((c) => c.key && c.short);
     const mealCells = L.cells.map((c) => ({ x: c.x, x2: c.x2 ?? c.x, key: mealOf(c.text)?.key })).filter((c) => c.key);
-    if (dayCells.length >= 3 && dayCells.length >= L.cells.length - 1) {
+    if (dayCells.length >= 3 && (dayCells === dayWords || dayCells.length >= L.cells.length - 1)) {
       flushTable(); table = makeTable("days", dayCells); mode = "menu"; slot = null; continue;
     }
     if (mealCells.length >= 3 && mealCells.length >= L.cells.length - 1 && !(table?.kind === "days")) {
