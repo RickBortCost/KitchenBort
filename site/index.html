@@ -34,6 +34,7 @@
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
       <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m9 9 2 2 4-4"/></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
       <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></symbol>
       <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
@@ -51,6 +52,7 @@
     <button role="tab" data-tab="today" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-today"/></svg><span>Oggi</span></button>
     <button role="tab" data-tab="week"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Settimana</span></button>
     <button role="tab" data-tab="shop"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span>Spesa</span></button>
+    <button role="tab" data-tab="diary"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Diario</span></button>
     <button role="tab" data-tab="plan"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Piano</span></button>
   </nav>
 
@@ -111,6 +113,30 @@
         </form>
         <ul class="rows" id="pantry-list"></ul>
       </details>
+    </section>
+
+    <!-- DIARIO -->
+    <section id="tab-diary" class="panel">
+      <div class="toolbar week-nav">
+        <button class="icon-btn" id="dy-prev" aria-label="Settimana precedente"><svg class="ic" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
+        <b id="dy-label" class="wk-label"></b>
+        <button class="icon-btn" id="dy-next" aria-label="Settimana successiva"><svg class="ic" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+      </div>
+      <div class="dy-stats" id="dy-stats"></div>
+      <div class="kb-card">
+        <div class="kb-head"><b>Peso</b><span class="meta" id="dy-wmeta"></span></div>
+        <form class="dy-weight" id="dy-wform">
+          <input type="date" id="dy-wdate" aria-label="Data">
+          <input type="number" id="dy-wkg" step="0.1" min="20" max="300" inputmode="decimal" placeholder="kg" aria-label="Peso in kg">
+          <button class="primary" type="submit">Salva</button>
+        </form>
+        <div id="dy-chart"></div>
+      </div>
+      <div id="dy-days"></div>
+      <div class="toolbar">
+        <button class="ghost" id="dy-summary"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Riepilogo per il dietista</button>
+        <button class="ghost" id="dy-csv">Esporta CSV (4 settimane)</button>
+      </div>
     </section>
 
     <!-- PIANO -->

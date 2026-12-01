@@ -11,7 +11,8 @@ Web app (anche mobile, installabile come PWA) con la stessa interfaccia di [Bort
 - **Lista della spesa**: somma le quantità della settimana per il numero di persone e la ordina per reparto con le confezioni da comprare, i prodotti di stagione per «frutta» e «verdura» generiche e consigli di conservazione (senza AI). **Con AI e prezzi** aggiunge formati e prezzi indicativi dal web. Gli articoli si spuntano e la lista si può condividere.
 - **Dispensa**: quello che hai già in casa viene tolto dalla lista della spesa (tutto o in parte; «sempre in casa» per olio, sale…). Si aggiunge a mano o dalla lista con 🏠.
 - **Preparazioni anticipate**: dal menu della settimana, cosa cucinare la domenica (per lunedì–mercoledì) e il mercoledì sera (per giovedì–domenica): cereali da cuocere in una volta, verdure da cuocere, sacchetti di frutta a guscio già pesati, pesce e carne da porzionare e congelare.
-- **Oggi**: i pasti del giorno.
+- **Diario**: ogni pasto si segna come fatto, saltato o sostituito (con nota) da Oggi o dal dettaglio del pasto. La scheda Diario mostra l'aderenza al piano della settimana, il peso con il grafico dell'andamento, il riepilogo da condividere con il dietista e l'esportazione CSV delle ultime 4 settimane.
+- **Oggi**: i pasti del giorno, con i pulsanti del diario.
 - Tema chiaro/scuro, uso offline dei dati salvati, backup e ripristino in JSON.
 
 ## Chiave API

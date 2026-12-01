@@ -119,3 +119,26 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 .have:hover { opacity: 1; }
 .rows.covered li { opacity: .7; }
 .prep h4 { margin: 12px 0 4px; }
+
+/* diario */
+.today-meal { display: grid; gap: 6px; }
+.st-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.st-btn { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.st-btn.on.st-done { background: var(--up-bg); color: var(--up); border-color: var(--up); }
+.st-btn.on.st-skip { background: var(--down-bg); color: var(--down); border-color: var(--down); }
+.st-btn.on.st-swap { background: color-mix(in srgb, var(--star) 15%, transparent); color: color-mix(in srgb, var(--star) 75%, var(--text)); border-color: var(--star); }
+.st-chip { font-size: 11px; text-transform: none; letter-spacing: 0; border-radius: 999px; padding: 1px 7px; font-weight: 700; }
+.st-chip.st-done { background: var(--up-bg); color: var(--up); }
+.st-chip.st-skip { background: var(--down-bg); color: var(--down); }
+.st-chip.st-swap { background: color-mix(in srgb, var(--star) 15%, transparent); color: color-mix(in srgb, var(--star) 75%, var(--text)); }
+.meal-dlg .st-bar { margin: 4px 0 8px; }
+.dy-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 6px 0; }
+.dy-weight { display: grid; grid-template-columns: minmax(0, 1fr) 6em auto; gap: 6px; margin: 8px 0; }
+.dy-weight input { min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+.dy-spark { width: 100%; height: auto; display: block; }
+.dy-meal { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
+.dy-meal:first-of-type { border-top: 0; }
+.dy-meal > span { min-width: 0; flex: 1 1 180px; }
+.dy-meal small.meta { display: block; overflow-wrap: anywhere; }
+.dy-note { display: block; color: var(--star); }
+.dy-day.is-today { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
