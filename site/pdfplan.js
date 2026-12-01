@@ -4,6 +4,7 @@
 // 2. regole riconoscono giorni, pasti, opzioni, alimenti, grammature, alternative, equivalenze e indicazioni
 // Il risultato ha la stessa struttura usata dal resto dell'app e si può correggere nell'editor del piano.
 
+import { findFood } from "./foods.js";
 // ---------------------------------------------------------------- estrazione del testo (browser)
 // onProgress({ phase, page, pages, progress }) per mostrare l'avanzamento
 export async function extractLines(data, onProgress) {
@@ -131,6 +132,8 @@ export function fixOcr(t) {
   // "408" → "40g", "1008" → "100g", "78" → "7g": unità "g" letta come "8" in fondo a una quantità
   const g8 = t.match(/^(\d{1,3})[89]\.?$/);
   if (g8 && t.length >= 2) { const r = Number(g8[1]); if (r > 0 && (r % 5 === 0 || r < 10)) return `${r}g`; }
+  const g8g = t.match(/^(\d{2,3})[89]g\.?$/); // "1009g" → "100g"
+  if (g8g) { const r = Number(g8g[1]); if (r >= 10 && r % 5 === 0) return `${r}g`; }
   return /\d/.test(t) && /^[0-9OoIl|,.]+(g|gr|ml|kg|cl|dl|l)?\.?$/.test(t) ? t.replace(/[Oo](?=[0-9OoIl|,.]*(g|gr|ml|kg|cl|dl|l)?\.?$)/g, "0").replace(/[Il|](?=.*\d|[0-9])/g, "1") : t;
 }
 async function ocrDone() { const w = ocrWorker; ocrWorker = null; ocrLogger = null; await w?.terminate().catch(() => {}); }
@@ -370,7 +373,11 @@ export function parsePlanLines(lines, fileName = "") {
     const p = table.pending[i];
     if (p && p.d === d && p.k === k) {
       // riga che continua quella sopra nella stessa cella (nome lungo andato a capo)
-      if (/^\s*[\d(]/.test(t) || JOINS.test(p.t) || /^[a-zà-ü]/.test(t.replace(BULLET, ""))) t = `${p.t} ${t.replace(BULLET, "")}`;
+      // si unisce se la riga sotto inizia con quantità, parentesi o minuscola, se quella sopra finisce con "di", "in", ","…
+      // o se la riga sotto, da sola, non è il nome di un alimento conosciuto ("Integrali 30g", "In Scatola 100g")
+      const nt = t.replace(BULLET, "");
+      const alone = parseItem(nt);
+      if (/^\s*[\d(]/.test(nt) || JOINS.test(p.t) || /^[a-zà-ü]/.test(nt) || !alone || !findFood(alone.food)) t = `${p.t} ${nt}`;
       else flushCol(i);
       table.pending[i] = null;
     } else if (p) flushCol(i);
