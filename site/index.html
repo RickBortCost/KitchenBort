@@ -56,6 +56,19 @@
     <button role="tab" data-tab="plan"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Piano</span></button>
   </nav>
 
+  <!-- lista della spesa condivisa aperta da un link -->
+  <section id="shared" class="shared" hidden>
+    <div class="kb-head"><h2 class="h-icon">🛒 <span id="sh-title">Lista della spesa condivisa</span></h2><button class="ghost" id="sh-close">Apri KitchenBort</button></div>
+    <p class="meta" id="sh-meta">Caricamento…</p>
+    <div id="sh-list"></div>
+    <form class="pantry-add sh-add" id="sh-form">
+      <input id="sh-food" placeholder="Aggiungi un articolo" aria-label="Articolo" required>
+      <input id="sh-need" placeholder="quantità" aria-label="Quantità">
+      <button class="primary" type="submit">Aggiungi</button>
+    </form>
+    <p class="hint">Le spunte e gli articoli aggiunti si aggiornano per tutti quelli che hanno il link. Il contenuto è cifrato: il server non può leggerlo.</p>
+  </section>
+
   <main>
     <!-- OGGI -->
     <section id="tab-today" class="panel active">
@@ -94,7 +107,8 @@
       <div class="toolbar">
         <button class="primary" id="shop-basic" title="Per reparto, con confezioni da comprare e prodotti di stagione. Senza AI.">Crea la lista</button>
         <button class="ghost" id="shop-gen" title="Con ricerca web di formati e prezzi (serve la chiave API)"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg> Con AI e prezzi</button>
-        <button class="ghost" id="shop-share"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Condividi</button>
+        <button class="ghost" id="shop-live" title="Link alla lista: chi lo apre vede e spunta gli stessi articoli"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg> Lista condivisa</button>
+        <button class="ghost" id="shop-share">Invia come testo</button>
         <button class="ghost" id="shop-clear">Togli spuntati</button>
       </div>
       <p class="meta" id="shop-meta"></p>
@@ -164,6 +178,21 @@
   <dialog id="meal-dlg" class="meal-dlg">
     <form method="dialog" class="dlg-x"><button class="icon-btn" aria-label="Chiudi">✕</button></form>
     <div id="meal-body"></div>
+  </dialog>
+
+  <!-- condivisione della lista -->
+  <dialog id="share-dlg">
+    <form method="dialog" class="settings">
+      <h3>Lista condivisa</h3>
+      <p class="hint">Chi apre questo link vede la lista della settimana, spunta gli articoli e ne aggiunge altri; tu vedi le modifiche qui. Non serve avere KitchenBort configurato.</p>
+      <input id="share-url" readonly aria-label="Link della lista" class="share-url">
+      <div class="sec-row">
+        <button type="button" class="primary" id="share-send">Condividi link</button>
+        <button type="button" class="ghost" id="share-copy">Copia</button>
+        <button type="button" class="ghost danger" id="share-stop">Smetti di condividere</button>
+      </div>
+      <div class="actions"><span></span><button value="ok" class="ghost">Chiudi</button></div>
+    </form>
   </dialog>
 
   <!-- impostazioni -->
