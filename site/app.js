@@ -6,7 +6,7 @@ import * as Diary from "./diary.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.7.0";
+export const VERSION = "1.8.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -14,12 +14,21 @@ const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.p
 // ---------------------------------------------------------------- archivio locale
 const ls = {
   get(k, d = null) { try { const v = localStorage.getItem(`kb.${k}`); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { if (v == null) localStorage.removeItem(`kb.${k}`); else localStorage.setItem(`kb.${k}`, JSON.stringify(v)); } catch {} },
+  set(k, v, fromSync = false) {
+    try { if (v == null) localStorage.removeItem(`kb.${k}`); else localStorage.setItem(`kb.${k}`, JSON.stringify(v)); } catch {}
+    if (!fromSync) onLocalChange(k);
+  },
 };
 const ss = {
   get(k) { try { return sessionStorage.getItem(`kb.${k}`); } catch { return null; } },
   set(k, v) { try { if (v == null) sessionStorage.removeItem(`kb.${k}`); else sessionStorage.setItem(`kb.${k}`, v); } catch {} },
 };
+
+// stato della sincronizzazione (dichiarato qui: ls.set lo usa per segnare le modifiche)
+const SYNC_KEYS = ["plan", "weeks", "shop", "pantry", "diary", "settings", "key"];
+const raw = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} } };
+const syncMeta = () => { try { return JSON.parse(raw.get("kb.syncmeta") ?? "{}"); } catch { return {}; } };
+let syncTimer = null, syncBusy = false, syncCreds = null, Sync = null;
 
 const state = {
   plan: ls.get("plan"),
@@ -592,6 +601,7 @@ function openSettings(msg) {
   $("#set-key").value = s.key; $("#set-persist").checked = !!ls.get("key");
   $("#set-model").value = s.model; $("#set-people").value = s.people;
   $("#set-city").value = s.city; $("#set-store").value = s.store; $("#set-prefs").value = s.prefs;
+  renderSyncSettings();
   $("#set-alarm").value = String(s.alarm); $("#set-notify").checked = !!s.notify && notifyAllowed();
   if (msg) $("#set-key").placeholder = msg;
   $("#set-dlg").showModal();
@@ -607,6 +617,7 @@ $("#set-form").addEventListener("submit", (ev) => {
     city: $("#set-city").value.trim(), store: $("#set-store").value.trim(), prefs: $("#set-prefs").value.trim(),
     alarm: Number($("#set-alarm").value) || 0, notify: $("#set-notify").checked });
   scheduleReminders();
+syncNow();
   render();
 });
 $("#set-export").onclick = () => download(`kitchenbort-backup-${isoDate(new Date())}.json`,
@@ -623,7 +634,8 @@ $("#set-import").onchange = async (ev) => {
 };
 $("#set-wipe").onclick = () => {
   if (!confirm("Eliminare piano, menu, liste, impostazioni e chiave API da questo dispositivo?")) return;
-  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "settings", "key"]) ls.set(k, null);
+  raw.set("kb.synckey", null); raw.set("kb.syncmeta", null); raw.set("kb.synclast", null);
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "settings", "key"]) ls.set(k, null, true);
   ss.set("key", null);
   Object.assign(state, { plan: null, weeks: {}, shop: {}, pantry: {}, diary: {} });
   $("#set-dlg").close(); render();
@@ -655,6 +667,93 @@ $("#set-notify").addEventListener("change", async (e) => {
   if (p !== "granted") { alert("Notifiche non autorizzate: puoi attivarle dalle impostazioni del browser. L'avviso nel calendario funziona comunque."); e.target.checked = false; }
 });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleReminders(); });
+
+// ---------------------------------------------------------------- sincronizzazione tra dispositivi
+function onLocalChange(k) {
+  if (!SYNC_KEYS.includes(k)) return;
+  const m = syncMeta(); m[k] = Date.now(); raw.set("kb.syncmeta", JSON.stringify(m));
+  if (raw.get("kb.synckey")) { clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 3000); }
+}
+function localDoc() {
+  const m = syncMeta(), doc = {};
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary"]) doc[k] = { t: m[k] ?? 0, v: ls.get(k) };
+  const { notify, ...shared } = ls.get("settings", {}) ?? {}; // le notifiche restano per dispositivo
+  doc.settings = { t: m.settings ?? 0, v: shared };
+  if (raw.get("kb.syncapi") === "1") doc.secret = { t: m.key ?? 0, v: ls.get("key") || ss.get("key") || null };
+  return doc;
+}
+function applyDoc(doc, local) {
+  const m = syncMeta();
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "settings"]) {
+    const d = doc[k]; if (!d || JSON.stringify(d) === JSON.stringify(local[k])) continue;
+    const v = k === "settings" ? { ...(d.v ?? {}), notify: !!ls.get("settings", {})?.notify } : d.v;
+    ls.set(k, v, true); m[k] = d.t;
+  }
+  if (doc.secret && raw.get("kb.syncapi") === "1" && doc.secret.t > (m.key ?? 0) && doc.secret.v) { ls.set("key", doc.secret.v, true); m.key = doc.secret.t; }
+  raw.set("kb.syncmeta", JSON.stringify(m));
+  Object.assign(state, { plan: ls.get("plan"), weeks: ls.get("weeks", {}), shop: ls.get("shop", {}), pantry: ls.get("pantry", {}), diary: ls.get("diary", {}) });
+  render();
+}
+function syncStatus(text, err) {
+  const el = $("#sync-status"); if (!el) return;
+  el.textContent = text; el.classList.toggle("err-text", !!err);
+}
+async function syncNow() {
+  const key = raw.get("kb.synckey");
+  if (!key || syncBusy || !navigator.onLine) return;
+  syncBusy = true;
+  try {
+    Sync ??= await import("./sync.js");
+    syncCreds = syncCreds?.k === key ? syncCreds : { k: key, ...(await Sync.derive(key)) };
+    const box = await Sync.fetchBox(syncCreds.id);
+    const remote = box ? await Sync.unseal(box, syncCreds.key) : {};
+    const local = localDoc();
+    const { doc, pull, push } = Sync.merge(local, remote);
+    if (pull) applyDoc(doc, local);
+    if (push || !box) await Sync.putBox(syncCreds.id, await Sync.seal(doc, syncCreds.key));
+    raw.set("kb.synclast", new Date().toISOString());
+    syncStatus(`Attiva · ultima sincronizzazione alle ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}`);
+  } catch (e) {
+    syncStatus(e?.name === "OperationError" ? "Chiave non valida per i dati sul server." : `Sincronizzazione non riuscita: ${e?.message ?? e}`, true);
+  } finally { syncBusy = false; }
+}
+function renderSyncSettings() {
+  const key = raw.get("kb.synckey");
+  $("#sync-off").hidden = !!key; $("#sync-on").hidden = !key; $("#sync-keybox").hidden = !key;
+  $("#sync-key").textContent = key ? key.match(/.{1,5}/g).join("-") : "";
+  $("#sync-api").checked = raw.get("kb.syncapi") === "1";
+  if (!key) syncStatus("Non attiva.");
+  else if (!$("#sync-status").textContent.startsWith("Attiva")) syncStatus(raw.get("kb.synclast") ? `Attiva · ultima sincronizzazione ${new Date(raw.get("kb.synclast")).toLocaleString("it-IT")}` : "Attiva.");
+}
+async function startSync(key) {
+  Sync ??= await import("./sync.js");
+  raw.set("kb.synckey", Sync.normKey(key)); syncCreds = null;
+  renderSyncSettings(); syncStatus("Sincronizzazione in corso…");
+  await syncNow(); renderSyncSettings();
+}
+$("#sync-new").onclick = async () => {
+  Sync ??= await import("./sync.js");
+  const k = Sync.newKey();
+  await startSync(k);
+  alert(`Chiave di sincronizzazione:\n\n${k}\n\nInseriscila sugli altri dispositivi con «Ho già una chiave». Conservala: senza la chiave i dati sul server non si possono leggere.`);
+};
+$("#sync-link").onclick = async () => {
+  Sync ??= await import("./sync.js");
+  const k = prompt("Inserisci la chiave di sincronizzazione (25 caratteri, es. ABCDE-FGHJK-…)", "");
+  if (k == null) return;
+  if (!Sync.validKey(k)) { alert("Chiave non valida: controlla di averla copiata per intero."); return; }
+  await startSync(k);
+};
+$("#sync-now").onclick = async () => { syncStatus("Sincronizzazione in corso…"); await syncNow(); };
+$("#sync-stop").onclick = () => {
+  if (!confirm("Disattivare la sincronizzazione su questo dispositivo? I dati restano qui e sugli altri dispositivi.")) return;
+  raw.set("kb.synckey", null); raw.set("kb.synclast", null); syncCreds = null; renderSyncSettings();
+};
+$("#sync-copy").onclick = async () => { try { await navigator.clipboard.writeText($("#sync-key").textContent); $("#sync-copy").textContent = "Copiata"; } catch {} };
+$("#sync-api").onchange = (e) => { raw.set("kb.syncapi", e.target.checked ? "1" : null); onLocalChange("key"); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+addEventListener("online", () => syncNow());
+setInterval(() => { if (!document.hidden) syncNow(); }, 120000);
 
 // ---------------------------------------------------------------- avvio
 function render() {
