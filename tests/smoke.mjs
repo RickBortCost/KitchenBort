@@ -465,6 +465,22 @@ await test("lista della spesa condivisa con un link", async () => {
   await ctx3.close();
 });
 
+await test("colori: palette scelta nelle impostazioni e pallini dei gruppi di alimenti", async () => {
+  await page.click("#set-btn");
+  await page.click('#pal-pick [data-pal="salvia"]');
+  assert(await page.evaluate(() => document.documentElement.dataset.palette) === "salvia", "palette non applicata");
+  await page.click("#set-dlg .actions .ghost");
+  await page.reload();
+  assert(await page.evaluate(() => document.documentElement.dataset.palette) === "salvia", "palette non conservata");
+  const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+  assert(accent && accent !== "#4f46e5", `colore principale invariato: ${accent}`);
+  await page.click("[data-tab=week]");
+  assert(await page.$$eval("#wk-grid .fg", (l) => l.length) > 5, "pallini dei gruppi assenti");
+  await page.click("#set-btn");
+  await page.click('#pal-pick [data-pal="indaco"]');
+  await page.click("#set-dlg .actions .ghost");
+});
+
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });
 
 await browser.close();

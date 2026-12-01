@@ -9,6 +9,9 @@
   var t = "auto";
   try { t = localStorage.getItem("kb.theme") || "auto"; } catch (e) {}
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  var pal = "indaco";
+  try { pal = localStorage.getItem("kb.palette") || "indaco"; } catch (e) {}
+  if (pal !== "indaco") document.documentElement.dataset.palette = pal;
   var dark = t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
   var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = dark ? "#070b16" : "#f3f5fa";
 })();

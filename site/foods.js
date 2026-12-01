@@ -235,3 +235,9 @@ export const inSeason = (food, month = new Date().getMonth() + 1) => !food.seaso
 export function seasonal(group, month = new Date().getMonth() + 1, n = 4) {
   return FOODS.filter((f) => f.group === group && !f.generic && f.season && f.season.includes(month) && f.season.length < 12).slice(0, n);
 }
+
+// categoria di colore per gruppo (pallini nell'interfaccia)
+const CAT = { cereale: "carbo", amido: "carbo", pane: "carbo", colazione: "carbo", legumi: "legumi", pesce_bianco: "prot", pesce_azzurro: "prot", pesce_scatola: "prot",
+  molluschi: "prot", carne_bianca: "prot", carne_rossa: "prot", salumi: "prot", uova: "prot", formaggio: "prot", latte: "latte", yogurt: "latte",
+  frutta: "frutta", frutta_trasf: "frutta", guscio: "grassi", olio: "grassi", verdura: "verdura", sugo: "verdura", acqua: "acqua" };
+export const groupCat = (food) => CAT[findFood(food)?.group] ?? null;
