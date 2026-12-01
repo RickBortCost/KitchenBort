@@ -336,6 +336,25 @@ await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi
   assert(requests.length === before, "nessuna richiesta a Claude senza AI");
 });
 
+await test("diario: pasti segnati in Oggi, aderenza, peso, riepilogo", async () => {
+  await page.click("[data-tab=today]");
+  await page.waitForSelector("#today-list .st-bar");
+  await (await page.$$("#today-list .st-bar"))[0].$eval('[data-st="done"]', (b) => b.click());
+  await page.waitForSelector("#today-list .st-chip.st-done");
+  await (await page.$$("#today-list .st-bar"))[1].$eval('[data-st="skip"]', (b) => b.click());
+  await page.click("[data-tab=diary]");
+  await page.waitForSelector("#dy-stats .tile");
+  const stats = await page.textContent("#dy-stats");
+  assert(stats.includes("50%"), `aderenza attesa 50%: ${stats}`);
+  await page.fill("#dy-wkg", "72.4");
+  await page.click("#dy-wform button");
+  await page.waitForFunction(() => document.querySelector("#dy-wmeta")?.textContent.includes("72,4"));
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dy-csv")]);
+  const csvText = await readFile(await dl.path(), "utf8");
+  assert(csvText.includes("Fatto") && csvText.includes("Saltato") && csvText.includes("72,4"), "CSV incompleto");
+  await shot("diary");
+});
+
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });
 
 await browser.close();

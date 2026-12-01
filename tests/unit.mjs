@@ -5,6 +5,7 @@ import { extractJson } from "../site/ai.js";
 import { PLAN, weekFor } from "./fixtures.mjs";
 import { parsePlanLines, textToLines, parseItem, groupLines } from "../site/pdfplan.js";
 import { findFood, nutrients, FOODS, GROUPS } from "../site/foods.js";
+import * as Diary from "../site/diary.js";
 import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
 
 let n = 0;
@@ -244,6 +245,30 @@ t("cucina anticipata: cereali, verdure, frutta a guscio, pesce da congelare", ()
   assert.ok(p[0].tasks.some((t) => /3 × 20 g/.test(t)));
   assert.ok(p[0].tasks.some((t) => /congela \(mar: orata 200 g; mer: merluzzo 200 g\)/.test(t)));
   assert.match(p[1].tasks[0], /280 g/);
+});
+
+t("diario: stato dei pasti, aderenza, peso, riepilogo e CSV", () => {
+  const dates = ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+  const ctx = { weeks: {}, plan: PLAN };
+  const d = {};
+  Diary.setStatus(d, "2026-11-30", "colazione", "done");
+  Diary.setStatus(d, "2026-11-30", "pranzo", "done");
+  Diary.setStatus(d, "2026-11-30", "cena", "swap", "pizza con amici");
+  Diary.setStatus(d, "2026-12-01", "colazione", "skip");
+  Diary.setStatus(d, "2026-12-01", "pranzo", "done");
+  Diary.setStatus(d, "2026-12-01", "pranzo", "done"); // stesso stato: annulla
+  Diary.setWeight(d, "2026-11-30", 72.4);
+  Diary.setWeight(d, "2026-12-01", 72.1);
+  const st = Diary.stats(d, dates, ctx, "2026-12-01");
+  assert.deepEqual([st.planned, st.done, st.skip, st.swap, st.unmarked, st.adherence], [6, 2, 1, 1, 2, 50]);
+  const txt = Diary.summaryText(d, dates, ctx, { today: "2026-12-01", slotName: (k) => k });
+  assert.match(txt, /Aderenza al piano \(sui pasti segnati\): 50%/);
+  assert.match(txt, /variazione -0,3 kg/);
+  assert.match(txt, /cena: sostituito \(pizza con amici\)/);
+  const rows = Diary.csv(d, dates.slice(0, 2), ctx).split("\n");
+  assert.equal(rows[0], "data;pasto;piatto previsto;stato;nota;peso_kg");
+  assert.ok(rows.some((r) => r.startsWith('2026-11-30;"cena"') && r.includes("Sostituito") && r.includes("pizza")));
+  assert.ok(rows.some((r) => r === "2026-11-30;;;;;72,4"));
 });
 
 console.log(`${n} test superati`);

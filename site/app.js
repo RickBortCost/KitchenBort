@@ -2,10 +2,11 @@ import * as AI from "./ai.js";
 import * as Chef from "./chef.js";
 import { nutrients } from "./foods.js";
 import { SLOTS, parseItem } from "./pdfplan.js";
+import * as Diary from "./diary.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl } from "./logic.js";
 
-export const VERSION = "1.5.0";
+export const VERSION = "1.6.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -25,6 +26,7 @@ const state = {
   weeks: ls.get("weeks", {}),
   shop: ls.get("shop", {}),
   pantry: ls.get("pantry", {}),
+  diary: ls.get("diary", {}),
   monday: mondayOf(),
 };
 const settings = () => {
@@ -266,10 +268,33 @@ function renderPlan() {
 // ---------------------------------------------------------------- SETTIMANA
 const noPlanHtml = `<div class="empty"><p>Carica prima il tuo piano dieta.</p><button class="primary" data-go="plan">Vai al Piano</button></div>`;
 
+const saveDiary = () => ls.set("diary", state.diary);
+function statusChip(date, slot) {
+  const v = state.diary[date]?.meals?.[slot];
+  return v ? ` <span class="st-chip st-${v.s}" title="${esc(Diary.STATUS[v.s])}${v.note ? `: ${esc(v.note)}` : ""}">${Diary.ICON[v.s]} ${esc(Diary.STATUS[v.s])}</span>` : "";
+}
+function statusBar(date, slot) {
+  const cur = state.diary[date]?.meals?.[slot]?.s;
+  return `<div class="st-bar" data-date="${esc(date)}" data-slot="${esc(slot)}">${Object.entries(Diary.STATUS).map(([k, n]) => `<button type="button" class="st-btn st-${k}${cur === k ? " on" : ""}" data-st="${k}" aria-pressed="${cur === k}">${Diary.ICON[k]} ${n}</button>`).join("")}</div>`;
+}
+function markMeal(date, slot, st) {
+  let note = "";
+  const cur = state.diary[date]?.meals?.[slot]?.s;
+  if (st === "swap" && cur !== "swap") { note = prompt("Cosa hai mangiato al posto del pasto previsto? (facoltativo)", "") ?? ""; }
+  Diary.setStatus(state.diary, date, slot, st, note.trim());
+  saveDiary();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".st-bar [data-st]"); if (!b) return;
+  const bar = b.closest(".st-bar");
+  markMeal(bar.dataset.date, bar.dataset.slot, b.dataset.st);
+  render();
+  if ($("#meal-dlg").open && bar.closest("#meal-dlg")) bar.outerHTML = statusBar(bar.dataset.date, bar.dataset.slot);
+});
 function mealCard(date, m, i) {
   const p = state.plan;
   return `<button class="meal" data-date="${esc(date)}" data-i="${i}">
-    <span class="meal-slot">${esc(slotLabel(p, m.slot))} <small>${esc(slotTime(p, m.slot))}</small>${m.variant ? ` <span class="tag new">variante</span>` : ""}</span>
+    <span class="meal-slot">${esc(slotLabel(p, m.slot))} <small>${esc(slotTime(p, m.slot))}</small>${m.variant ? ` <span class="tag new">variante</span>` : ""}${statusChip(date, m.slot)}</span>
     <span class="meal-title">${esc(m.title)}</span>
     <span class="meal-sub">${esc((m.items ?? []).map((x) => `${x.food} ${prettyQty(x.qty, x.unit)}`).join(" · "))}</span>
     ${m.prep_min ? `<span class="meal-time">⏱ ${esc(m.prep_min)} min</span>` : ""}
@@ -347,6 +372,7 @@ function openMeal(date, i) {
   body.innerHTML = `
     <p class="meta">${esc(dayName(date))} · ${esc(slotLabel(p, m.slot))} · ${esc(slotTime(p, m.slot))}</p>
     <h3 class="meal-h">${esc(m.title)}</h3>
+    ${statusBar(date, m.slot)}
     ${m.variant ? `<p class="hint">Variante${m.why ? `: ${esc(m.why)}` : ""}${safeUrl(m.source_url) ? ` · <a href="${esc(safeUrl(m.source_url))}" target="_blank" rel="noopener noreferrer">${esc(m.source_title || "fonte")}</a>` : ""}</p>` : ""}
     <h4>Ingredienti e dosi${settings().people > 1 ? ` <small class="meta">(per persona)</small>` : ""}</h4>
     <ul class="ing">${(m.items ?? []).map((x) => `<li><span>${esc(x.food)}</span><b>${esc(prettyQty(x.qty, x.unit))}</b></li>`).join("")}</ul>
@@ -426,8 +452,54 @@ function renderToday() {
   if (!day) { el.innerHTML = `<div class="empty"><p>La settimana non è ancora pronta.</p><button class="primary" data-go="week">Prepara la settimana</button></div>`; return; }
   const tot = nutriSum(day.meals.flatMap((m) => m.items ?? []));
   if (tot) $("#today-kcal").textContent = `≈ ${Math.round(tot.kcal)} kcal stimate${state.plan.kcal ? ` (piano: ${Math.round(state.plan.kcal)})` : ""} · P ${Math.round(tot.p)} g · C ${Math.round(tot.c)} g · G ${Math.round(tot.f)} g`;
-  el.innerHTML = sortMeals(state.plan, day.meals).map((m) => mealCard(today, m, day.meals.indexOf(m))).join("");
+  el.innerHTML = sortMeals(state.plan, day.meals).map((m) => `<div class="today-meal">${mealCard(today, m, day.meals.indexOf(m))}${statusBar(today, m.slot)}</div>`).join("");
 }
+
+// ---------------------------------------------------------------- DIARIO
+let diaryMonday = mondayOf();
+const dctx = () => ({ weeks: state.weeks, plan: state.plan });
+const slotName = (k) => slotLabel(state.plan, k);
+function sparkline(points) {
+  if (points.length < 2) return points.length ? `<p class="meta">Un solo valore: aggiungine altri per vedere l'andamento.</p>` : `<p class="meta">Nessun peso registrato.</p>`;
+  const W = 600, H = 120, P = 14;
+  const xs = points.map((p) => parseIso(p.date).getTime()), ys = points.map((p) => p.kg);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys) - 0.5, y1 = Math.max(...ys) + 0.5;
+  const X = (t) => P + ((t - x0) / Math.max(1, x1 - x0)) * (W - 2 * P), Y = (v) => H - P - ((v - y0) / (y1 - y0)) * (H - 2 * P);
+  const d = points.map((p, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(p.kg).toFixed(1)}`).join(" ");
+  return `<svg class="dy-spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento del peso"><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${points.map((p, i) => `<circle cx="${X(xs[i]).toFixed(1)}" cy="${Y(p.kg).toFixed(1)}" r="3.5" fill="var(--accent)"><title>${esc(dayName(p.date, { day: "numeric", month: "short" }))}: ${esc(String(p.kg).replace(".", ","))} kg</title></circle>`).join("")}
+    <text x="${P}" y="12" font-size="11" fill="var(--muted)">${esc(String(Math.max(...ys)).replace(".", ","))} kg</text><text x="${P}" y="${H - 2}" font-size="11" fill="var(--muted)">${esc(String(Math.min(...ys)).replace(".", ","))} kg</text></svg>`;
+}
+function renderDiary() {
+  const dates = weekDates(diaryMonday), today = isoDate(new Date());
+  $("#dy-label").textContent = `${dayName(dates[0], { day: "numeric", month: "short" })} – ${dayName(dates[6], { day: "numeric", month: "short", year: "numeric" })}`;
+  if (!state.plan) { $("#dy-stats").innerHTML = noPlanHtml; $("#dy-days").innerHTML = ""; }
+  else {
+    const st = Diary.stats(state.diary, dates, dctx(), today);
+    $("#dy-stats").innerHTML = [["Aderenza", st.adherence == null ? "—" : `${st.adherence}%`, "pasti fatti su quelli segnati"], ["Fatti", st.done, ""], ["Saltati", st.skip, ""], ["Sostituiti", st.swap, ""], ["Da segnare", st.unmarked, "fino a oggi"]]
+      .map(([n, v, h]) => `<div class="tile"><div class="n">${n}</div><div class="p">${esc(v)}</div>${h ? `<small class="meta">${h}</small>` : ""}</div>`).join("");
+    $("#dy-days").innerHTML = dates.map((d) => {
+      const meals = Diary.plannedMeals(d, dctx());
+      if (!meals.length) return "";
+      const w = state.diary[d]?.weight;
+      return `<div class="kb-card dy-day${d === today ? " is-today" : ""}"><div class="kb-head"><b>${esc(dayName(d, { weekday: "long", day: "numeric" }))}</b>${w != null ? `<span class="pill">${esc(String(w).replace(".", ","))} kg</span>` : ""}</div>
+        ${meals.map((m) => `<div class="dy-meal"><span><b>${esc(slotName(m.slot))}</b> <small class="meta">${esc(m.title)}</small>${state.diary[d]?.meals?.[m.slot]?.note ? `<small class="dy-note">${esc(state.diary[d].meals[m.slot].note)}</small>` : ""}</span>${d <= today ? statusBar(d, m.slot) : `<span class="meta">—</span>`}</div>`).join("")}</div>`;
+    }).join("");
+  }
+  const ws = Diary.weights(state.diary);
+  $("#dy-wmeta").textContent = ws.length ? `ultimo: ${String(ws.at(-1).kg).replace(".", ",")} kg (${dayName(ws.at(-1).date, { day: "numeric", month: "short" })})` : "";
+  if (!$("#dy-wdate").value) $("#dy-wdate").value = today;
+  $("#dy-chart").innerHTML = sparkline(ws.slice(-60));
+}
+$("#dy-prev").onclick = () => { diaryMonday = new Date(diaryMonday); diaryMonday.setDate(diaryMonday.getDate() - 7); renderDiary(); };
+$("#dy-next").onclick = () => { diaryMonday = new Date(diaryMonday); diaryMonday.setDate(diaryMonday.getDate() + 7); renderDiary(); };
+$("#dy-wform").addEventListener("submit", (e) => { e.preventDefault(); Diary.setWeight(state.diary, $("#dy-wdate").value || isoDate(new Date()), $("#dy-wkg").value); saveDiary(); $("#dy-wkg").value = ""; renderDiary(); });
+const last4 = () => { const m = mondayOf(); m.setDate(m.getDate() - 21); return Array.from({ length: 28 }, (_, i) => { const x = new Date(m); x.setDate(x.getDate() + i); return isoDate(x); }); };
+$("#dy-summary").onclick = async () => {
+  const text = Diary.summaryText(state.diary, weekDates(diaryMonday), dctx(), { today: isoDate(new Date()), slotName });
+  try { if (navigator.share) { await navigator.share({ title: "Diario alimentare", text }); return; } } catch (e) { if (e?.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(text); alert("Riepilogo copiato negli appunti."); } catch { download(`diario-${isoDate(diaryMonday)}.txt`, text, "text/plain"); }
+};
+$("#dy-csv").onclick = () => download(`diario-${isoDate(new Date())}.csv`, "\ufeff" + Diary.csv(state.diary, last4(), dctx(), { slotName }), "text/csv");
 
 // ---------------------------------------------------------------- SPESA
 function shopText(sh) {
@@ -535,22 +607,22 @@ $("#set-form").addEventListener("submit", (ev) => {
   render();
 });
 $("#set-export").onclick = () => download(`kitchenbort-backup-${isoDate(new Date())}.json`,
-  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, pantry: state.pantry, settings: ls.get("settings", {}) }, null, 1), "application/json");
+  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, pantry: state.pantry, diary: state.diary, settings: ls.get("settings", {}) }, null, 1), "application/json");
 $("#set-import").onchange = async (ev) => {
   const f = ev.target.files?.[0]; ev.target.value = ""; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
     if (j.app !== "KitchenBort") throw new Error("file non valido");
-    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {}; state.pantry = j.pantry ?? {};
-    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); ls.set("pantry", state.pantry); if (j.settings) ls.set("settings", j.settings);
+    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {}; state.pantry = j.pantry ?? {}; state.diary = j.diary ?? {};
+    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); ls.set("pantry", state.pantry); ls.set("diary", state.diary); if (j.settings) ls.set("settings", j.settings);
     $("#set-dlg").close(); render(); alert("Backup importato.");
   } catch (e) { alert(`Impossibile importare: ${e.message}`); }
 };
 $("#set-wipe").onclick = () => {
   if (!confirm("Eliminare piano, menu, liste, impostazioni e chiave API da questo dispositivo?")) return;
-  for (const k of ["plan", "weeks", "shop", "pantry", "settings", "key"]) ls.set(k, null);
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "settings", "key"]) ls.set(k, null);
   ss.set("key", null);
-  Object.assign(state, { plan: null, weeks: {}, shop: {}, pantry: {} });
+  Object.assign(state, { plan: null, weeks: {}, shop: {}, pantry: {}, diary: {} });
   $("#set-dlg").close(); render();
 };
 
@@ -564,6 +636,7 @@ function render() {
   if (tab === "week") renderWeek();
   if (tab === "shop") renderShop();
   if (tab === "plan") renderPlan();
+  if (tab === "diary") renderDiary();
 }
 applyTheme(localStorage.getItem("kb.theme") || "auto");
 $("#foot").innerHTML = `KitchenBort v${VERSION} · i dati restano in questo browser · <a href="https://github.com/RickBortCost/KitchenBort" target="_blank" rel="noopener noreferrer">codice</a><br>Le indicazioni del tuo dietista prevalgono sempre sui suggerimenti dell'app.`;
