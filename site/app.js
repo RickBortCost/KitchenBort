@@ -6,7 +6,7 @@ import * as Diary from "./diary.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.11.0";
+export const VERSION = "1.12.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -558,6 +558,38 @@ $("#dy-summary").onclick = async () => {
 };
 $("#dy-csv").onclick = () => download(`diario-${isoDate(new Date())}.csv`, "\ufeff" + Diary.csv(state.diary, last4(), dctx(), { slotName }), "text/csv");
 
+// ---------------------------------------------------------------- nozioni e notizie
+let tipOffset = 0, newsData = null, newsShown = 8, newsLang = "it";
+async function renderTip() {
+  const { tipOfDay } = await import("./tips.js");
+  const t = tipOfDay(new Date(), tipOffset);
+  $("#tip-title").textContent = t.t; $("#tip-body").textContent = t.b;
+  $("#tip-src").textContent = t.s[0]; $("#tip-src").href = t.s[1];
+}
+$("#tip-next").onclick = () => { tipOffset++; renderTip(); };
+async function loadNews() {
+  if (newsData) return newsData;
+  try { const r = await fetch("data/news.json", { cache: "no-cache" }); if (r.ok) newsData = await r.json(); } catch {}
+  return newsData;
+}
+async function renderNews() {
+  const d = await loadNews();
+  const box = $("#news-box");
+  if (!d?.items?.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const items = d.items.filter((i) => newsLang === "all" || i.lang === newsLang);
+  $("#news-meta").textContent = `Aggiornate il ${new Date(d.updated).toLocaleDateString("it-IT", { day: "numeric", month: "long" })} · ${items.length} notizie`;
+  $("#news-list").innerHTML = items.slice(0, newsShown).map((i) => safeUrl(i.url) ? `<li><a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a>
+    <div class="src"><span class="tag">${esc(i.source)}</span><span>${esc(new Date(i.date).toLocaleDateString("it-IT", { day: "numeric", month: "short", year: "numeric" }))}</span>${i.lang === "en" ? "<span>in inglese</span>" : ""}</div></li>` : "").join("");
+  $("#news-more").hidden = items.length <= newsShown;
+}
+$("#news-more").onclick = () => { newsShown += 8; renderNews(); };
+document.querySelectorAll("#news-lang button").forEach((b) => b.onclick = () => {
+  newsLang = b.dataset.v; newsShown = 8;
+  document.querySelectorAll("#news-lang button").forEach((x) => x.classList.toggle("on", x === b));
+  renderNews();
+});
+
 // ---------------------------------------------------------------- SPESA
 function shopText(sh) {
   const out = [`Lista della spesa ${weekKey()}`];
@@ -918,7 +950,7 @@ function render() {
   const sh = state.shop[weekKey()], w = curWeek();
   if (sh && w) sh.stale = sh.menuAt !== menuStamp(w);
   const tab = tabs.find((b) => b.getAttribute("aria-selected") === "true")?.dataset.tab;
-  if (tab === "today") renderToday();
+  if (tab === "today") { renderToday(); renderTip(); renderNews(); }
   if (tab === "week") renderWeek();
   if (tab === "shop") renderShop();
   if (tab === "plan") renderPlan();

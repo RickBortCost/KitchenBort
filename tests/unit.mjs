@@ -8,6 +8,8 @@ import { findFood, nutrients, FOODS, GROUPS } from "../site/foods.js";
 import * as Diary from "../site/diary.js";
 import * as Sync from "../site/sync.js";
 import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
+import { TIPS, tipOfDay } from "../site/tips.js";
+import { parseFeed, pick } from "../scripts/fetch-news.mjs";
 import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
 
 let n = 0;
@@ -283,6 +285,29 @@ t("promemoria: avviso negli eventi .ics e notifiche del giorno", () => {
   assert.deepEqual(r.map((x) => [x.slot, x.at.getHours(), x.at.getMinutes()]), [["pranzo", 12, 50], ["cena", 19, 50]]);
   assert.match(r[0].title, /^Pranzo alle 13:00/);
   assert.match(r[0].body, /Pasta integrale 80 g/);
+});
+
+t("nozioni: una al giorno, con fonte ufficiale", () => {
+  assert.ok(TIPS.length >= 30);
+  for (const x of TIPS) { assert.ok(x.t && x.b && x.s?.[0]); assert.match(x.s[1], /^https:\/\/(www\.who\.int|www\.crea\.gov\.it|www\.efsa\.europa\.eu|nutritionsource\.hsph\.harvard\.edu|www\.wcrf\.org)\//); }
+  assert.equal(tipOfDay(new Date(2026, 0, 1)).i, 1);
+  assert.notEqual(tipOfDay(new Date(2026, 0, 1)).t, tipOfDay(new Date(2026, 0, 2)).t);
+});
+
+t("notizie: solo fonti ammesse e temi di nutrizione", () => {
+  const item = (title, src, host, date = "Mon, 30 Nov 2026 10:00:00 GMT") => `<item><title>${title} - ${src}</title><link>https://news.google.com/rss/articles/x${title.length}</link><pubDate>${date}</pubDate><source url="https://${host}">${src}</source></item>`;
+  const xml = `<rss><channel>${[
+    item("Dieta mediterranea e salute: le nuove evidenze scientifiche", "ISS", "www.iss.it"),
+    item("Sorveglianza delle infezioni respiratorie acute in Italia", "ISS", "www.iss.it"),
+    item("Ultra-processed food and cardiovascular risk in adults", "NIH", "pubmed.ncbi.nlm.nih.gov"),
+    item("Dieta e salute secondo un blog qualsiasi di benessere", "Blog", "www.blogqualsiasi.it"),
+    item("Diet quality of farm workers and cropland expansion", "Nature", "www.nature.com"),
+  ].join("")}</channel></rss>`;
+  const r = parseFeed(xml, "it");
+  assert.deepEqual(r.map((x) => x.title), ["Dieta mediterranea e salute: le nuove evidenze scientifiche", "Ultra-processed food and cardiovascular risk in adults"]);
+  assert.equal(r[0].source, "Istituto Superiore di Sanità");
+  assert.equal(r[1].source, "NIH");
+  assert.equal(pick([{ ...r[0], date: "2020-01-01T00:00:00Z" }]).length, 0, "notizie troppo vecchie escluse");
 });
 
 // test asincroni (crittografia)
