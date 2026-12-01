@@ -1,6 +1,6 @@
 // Test della logica senza browser. Uso: node tests/unit.mjs
 import assert from "node:assert/strict";
-import { mondayOf, weekDates, weekdayOf, basicWeek, aggregate, prettyQty, buildIcs, gcalUrl, normFood } from "../site/logic.js";
+import { mondayOf, weekDates, weekdayOf, basicWeek, aggregate, prettyQty, buildIcs, gcalUrl, normFood, remindersFor } from "../site/logic.js";
 import { extractJson } from "../site/ai.js";
 import { PLAN, weekFor } from "./fixtures.mjs";
 import { parsePlanLines, textToLines, parseItem, groupLines } from "../site/pdfplan.js";
@@ -269,6 +269,18 @@ t("diario: stato dei pasti, aderenza, peso, riepilogo e CSV", () => {
   assert.equal(rows[0], "data;pasto;piatto previsto;stato;nota;peso_kg");
   assert.ok(rows.some((r) => r.startsWith('2026-11-30;"cena"') && r.includes("Sostituito") && r.includes("pizza")));
   assert.ok(rows.some((r) => r === "2026-11-30;;;;;72,4"));
+});
+
+t("promemoria: avviso negli eventi .ics e notifiche del giorno", () => {
+  const w = weekFor(weekDates(mondayOf(new Date(2026, 11, 3))));
+  const ics = buildIcs(PLAN, w, 30, 15);
+  assert.equal((ics.match(/BEGIN:VALARM/g) ?? []).length, 21);
+  assert.match(ics, /TRIGGER:-PT15M/);
+  assert.ok(!buildIcs(PLAN, w).includes("VALARM"), "nessun avviso se disattivato");
+  const r = remindersFor(PLAN, w.days[0], new Date(2026, 10, 30, 12, 0), 10);
+  assert.deepEqual(r.map((x) => [x.slot, x.at.getHours(), x.at.getMinutes()]), [["pranzo", 12, 50], ["cena", 19, 50]]);
+  assert.match(r[0].title, /^Pranzo alle 13:00/);
+  assert.match(r[0].body, /Pasta integrale 80 g/);
 });
 
 console.log(`${n} test superati`);
