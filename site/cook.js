@@ -54,7 +54,7 @@ export function wireTiles(el, done, onChange) {
 // ---------------------------------------------------------------- tempi e temperature nel testo di un passaggio
 const WORDS = { un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, dieci: 10, quindici: 15, venti: 20, trenta: 30 };
 const n = (s) => Number(String(s).replace(",", "."));
-export function stepInfo(text) {
+export function stepInfo(text, limit = 2) {
   const t = String(text ?? ""), temps = [], times = [];
   for (const m of t.matchAll(/([-−–+]?\s?\d+)(?:\s?°?\s?C?\s?[-–/]\s?([-−–]?\d+))?\s?°\s?C?(?![a-z])/g)) {
     const a = m[1].replace(/\s/g, "").replace(/[–-]/, "−"), b = m[2]?.replace(/[–-]/, "−"), v = `${a}${b ? `${b.startsWith("−") ? " / " : "–"}${b}` : ""}°`;
@@ -63,13 +63,13 @@ export function stepInfo(text) {
   const re = /(?:(\d+(?:[.,]\d+)?)(?:\s?(?:[-–/]|a|o)\s?(\d+(?:[.,]\d+)?))?\s?(secondi|secondo|sec|minuti|minuto|min|ore|ora|h)\b\.?(?:\s?e\s(\d+)\s?(secondi|secondo|sec|minuti|minuto|min)\b)?)|\b(un paio di|un|uno|una|due|tre|quattro|cinque|dieci|quindici|venti|trenta)\s(secondi|secondo|minuti|minuto|ore|ora)\b|\b(un.ora)\b|\b(mezz.?ora)\b/gi;
   const unit = (u) => /^s/i.test(u) ? 1 : /^m/i.test(u) ? 60 : 3600, name = { 1: "sec", 60: "min", 3600: "h" };
   for (const m of t.matchAll(re)) {
-    let sec, label;
-    if (m[1]) { const u = unit(m[3]), extra = m[4] ? n(m[4]) * unit(m[5]) : 0; sec = n(m[1]) * u + extra; label = `${m[1]}${m[2] ? `–${m[2]}` : ""} ${name[u]}${extra ? ` ${m[4]} ${name[unit(m[5])]}` : ""}`; }
+    let sec, label, max;
+    if (m[1]) { const u = unit(m[3]), extra = m[4] ? n(m[4]) * unit(m[5]) : 0; sec = n(m[1]) * u + extra; max = m[2] ? n(m[2]) * u : sec; label = `${m[1]}${m[2] ? `–${m[2]}` : ""} ${name[u]}${extra ? ` ${m[4]} ${name[unit(m[5])]}` : ""}`; }
     else if (m[6]) { const u = unit(m[7]), k = /paio/i.test(m[6]) ? 2 : WORDS[m[6].toLowerCase()]; sec = k * u; label = `${k} ${name[u]}`; }
     else if (m[8]) { sec = 3600; label = "1 h"; } else { sec = 1800; label = "30 min"; }
-    if (sec > 0 && !times.some((x) => x.label === label)) times.push({ sec, label });
+    if (sec > 0 && !times.some((x) => x.label === label)) times.push({ sec, label, max: max ?? sec });
   }
-  return { temps: temps.slice(0, 2), times: times.slice(0, 2) };
+  return { temps: temps.slice(0, limit), times: times.slice(0, limit) };
 }
 
 // ---------------------------------------------------------------- ingredienti citati in un passaggio

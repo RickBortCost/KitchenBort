@@ -391,3 +391,21 @@ html, body { overflow-x: clip; overscroll-behavior: none; -webkit-text-size-adju
 .tm-hd > :first-child { flex: 1; min-width: 0; }
 .tm-copy { flex: none; width: 44px; height: 44px; margin: 0 !important; color: var(--accent); }
 .tm-copy.ok { color: var(--up); border-color: var(--up); background: var(--up-bg); }
+
+/* tempi della ricetta */
+.rc-time { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); }
+.rc-tv { display: grid; grid-template-columns: 1fr 1fr; padding: 10px 12px; list-style: none; position: relative; }
+.rc-tv::-webkit-details-marker { display: none; }
+summary.rc-tv { cursor: pointer; padding-right: 34px; }
+summary.rc-tv::after { content: ""; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.rc-time[open] summary.rc-tv::after { transform: rotate(-135deg); margin-top: -2px; }
+.rc-tv span { display: grid; gap: 2px; }
+.rc-tv span + span { border-left: 1px solid var(--line); padding-left: 14px; }
+.rc-tv small { color: var(--muted); font-size: 12px; }
+.rc-tv b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.rc-time ul { list-style: none; margin: 0; padding: 0 12px; }
+.rc-time li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.rc-time .hint { margin: 0; padding: 4px 12px 10px; }
+.idx-row { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.idx-row em { grid-column: 3; grid-row: 1; font-style: normal; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.sw-yield.two { grid-template-columns: 1fr 1fr; }

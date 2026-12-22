@@ -659,7 +659,16 @@ await test("Bimby: esportazione con le dosi scelte, correzione salvata, copia, s
   await page.click("#sweet-new"); await page.fill("#se-name", "Crema Bimby"); await page.fill("#se-yield", "4"); await page.selectOption("#se-unit", "persone");
   await page.click("#se-paste"); await page.fill("#se-text", "Latte 300 g\nZucchero 100 g\nFarina 30 g"); await page.click("#se-pasteok");
   await page.fill("#se-steps", "Scaldare il latte a 40°C\nAggiungere zucchero e farina\nCuocere a 90°C per 7 minuti\nVersare nelle coppette e servire");
-  await page.click("#sw-form [type=submit]"); await page.click('[data-q="2"]'); await page.click("#sw-tm");
+  await page.fill("#se-total", "boh"); await page.click("#sw-form [type=submit]");
+  assert((await page.textContent("#se-err")).includes("tempo"), "tempo non valido rifiutato"); await page.fill("#se-total", "");
+  await page.click("#sw-form [type=submit]");
+  // tempi calcolati dai passaggi, poi scritti a mano
+  const time = () => page.$eval("#sweet-body .rc-tv", (e) => e.innerText.replace(/\s+/g, " "));
+  assert(/Preparazione ≈ \d+ min Tempo totale ≈ \d+ min/i.test(await time()), `tempi: ${await time()}`);
+  await page.click("#sweet-body summary.rc-tv"); assert(await page.isVisible("#sweet-body .rc-time li"), "dettaglio dei tempi"); await page.waitForTimeout(200); await shot("tempi");
+  await page.click("#sw-edit"); await page.fill("#se-prep", "20"); await page.fill("#se-total", "1 h 30"); await page.click("#sw-form [type=submit]");
+  assert(/Preparazione 20 min Tempo totale 1 h 30 min/i.test(await time()), `tempi scritti a mano: ${await time()}`);
+  await page.click('[data-q="2"]'); await page.click("#sw-tm");
   // guida: un passaggio per schermata, con cosa aggiungere e cosa impostare
   const one = async () => (await page.textContent("#tm-dlg")).replace(/\s+/g, " ");
   let g = await one(); assert(g.includes("Passaggio 1 di 4") && g.includes("600 g") && g.includes("40 °C"), `guida, passaggio 1: ${g}`);
