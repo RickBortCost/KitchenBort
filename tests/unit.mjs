@@ -490,6 +490,7 @@ t("Bimby: passaggi tradotti, ingredienti al momento giusto, limiti dell'apparecc
   const m = Bimby.plan({ items: I([["Zucchine", 200, "g"], ["Ceci", 150, "g"]]), steps: ["Lava e taglia zucchine; cuoci in padella con un mestolo d'acqua.", "Aggiungi ceci e scalda 5 minuti."] });
   assert.ok(m.cards.find((c) => c.how === "cuoci").add[0].food === "Zucchine" && m.cards.filter((c) => c.set).every((c) => c.set.reverse));
   assert.equal(Bimby.stepCopy(on[2]), "Aggiungere la panna a circa 40°C. Aggiungere: 100 g panna. 20 sec/vel. 3");
+  assert.equal(Bimby.stepCopy({ text: "Unire", add: [{ food: "Zucchero", qty: "225 g" }, { food: "Uova", qty: "3 in 2 volte" }, { food: "Sale", qty: "q.b." }] }), "Unire. Aggiungere: 225 g zucchero, uova (3 in 2 volte), sale q.b.");
   assert.equal(Bimby.stepCopy(p.cards.at(-1)), "Mantecare in gelatiera.");
   assert.match(Bimby.shareText("Prova", "Dosi: 1", items(1), p), /1\. Unire le polveri[\s\S]*Fuori dal Bimby: Mantecare/);
 });
