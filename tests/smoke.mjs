@@ -687,6 +687,24 @@ await test("Bimby: esportazione con le dosi scelte, correzione salvata, copia, s
   await page.waitForTimeout(300); await shot("bimby-biscotti");
   await page.click("#tm-dlg [data-close]"); await page.evaluate(() => document.querySelector("#sweet-dlg").close());
 });
+await test("schermata fissa: niente zoom con due dita, niente scorrimento laterale, un dito scorre ancora", async () => {
+  const cdp = await page.context().newCDPSession(page), scale = () => page.evaluate(() => visualViewport.scale);
+  const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const pinch = async () => { await touch("touchStart", [[170, 400], [220, 400]]); for (let i = 1; i <= 12; i++) { await touch("touchMove", [[170 - i * 10, 400], [220 + i * 10, 400]]); await page.waitForTimeout(16); } await touch("touchEnd", []); await page.waitForTimeout(150); };
+  const swipe = async () => { await touch("touchStart", [[195, 560]]); for (let i = 1; i <= 15; i++) { await touch("touchMove", [[195, 560 - i * 20]]); await page.waitForTimeout(16); } await touch("touchEnd", []); await page.waitForTimeout(250); };
+  for (const tab of ["today", "week", "shop", "diary", "plan", "sweets"]) {
+    await page.click(`[data-tab=${tab}]`);
+    const w = await page.evaluate(() => { window.scrollTo(60, 0); return [scrollX, document.documentElement.scrollWidth - innerWidth]; });
+    assert(w[0] === 0 && w[1] <= 0, `scorrimento laterale in ${tab}: ${w}`);
+  }
+  await page.click('#sweet-kind [data-k="dolce"]'); await page.evaluate(() => scrollTo(0, 0));
+  await swipe(); assert(await page.evaluate(() => scrollY) > 100, "la pagina non scorre più");
+  await pinch(); assert(await scale() === 1, `zoom della pagina: ${await scale()}`);
+  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.waitForTimeout(300);
+  await swipe(); assert(await page.evaluate(() => document.querySelector("#sweet-dlg").scrollTop) > 100, "la ricetta non scorre più");
+  await pinch(); assert(await scale() === 1, `zoom della ricetta: ${await scale()}`);
+  await page.click("#sweet-x button"); await cdp.detach();
+});
 await test("finestre: X raggiungibile sotto la barra di stato del telefono, anche scorrendo", async () => {
   const size = page.viewportSize(), cdp = await page.context().newCDPSession(page);
   await page.setViewportSize({ width: 393, height: 700 });

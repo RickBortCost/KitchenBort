@@ -9,7 +9,7 @@ import { initBimby } from "./bimby-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.18.0";
+export const VERSION = "1.18.1";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -965,6 +965,10 @@ const bimby = initBimby({ esc, get: () => state.bimby ?? {}, set: (v) => { state
 const sweets = initSweets({ $, esc, bimby, get: () => state.sweets ?? {}, set: (v) => { state.sweets = v; ls.set("sweets", v); },
   book: { get: () => state.book, set: (v) => { const old = state.book; ls.set("book", v); if (v && ls.get("book")?.recipes?.length !== v.recipes.length) { ls.set("book", old); return false; } state.book = v; } },
   views: { get: () => ls.get("sweetview", {}), set: (v) => ls.set("sweetview", v) }, status: (html, kind) => setStatus($("#sweet-status"), html, kind) });
+
+// iPhone ignora in parte i divieti di zoom della pagina: si blocca anche il gesto a due dita
+for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener("touchmove", (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 
 // un tocco fuori dalla finestra di ricette e pasti la chiude (passando dalla X: chiede conferma se ci sono modifiche)
 for (const d of document.querySelectorAll(".meal-dlg")) d.addEventListener("click", (e) => {
