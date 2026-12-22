@@ -657,12 +657,22 @@ await test("Bimby: esportazione con le dosi scelte, correzione salvata, copia, s
   // guida: un passaggio per schermata, con cosa aggiungere e cosa impostare
   const one = async () => (await page.textContent("#tm-dlg")).replace(/\s+/g, " ");
   let g = await one(); assert(g.includes("Passaggio 1 di 4") && g.includes("600 g") && g.includes("40 °C"), `guida, passaggio 1: ${g}`);
+  // copia del singolo passaggio: testo, dose scelta e impostazioni, senza uscire dalla guida
+  const clip = () => page.evaluate(() => window.__clip);
+  await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t) => { window.__clip = t; } } }); });
+  await page.click("#tm-dlg [data-text]"); await page.waitForSelector("#tm-dlg .tm-copy.ok");
+  assert(/^Scaldare il latte a 40°C\. Aggiungere: 600 g latte\. .*\/40°C\/vel\. 2$/.test(await clip()) && (await one()).includes("Passaggio 1 di 4"), `testo copiato: ${await clip()}`);
   await page.waitForTimeout(300); await shot("bimby-guida");
   await page.click("#tm-dlg [data-next]"); await page.click("#tm-dlg [data-next]"); g = await one(); assert(g.includes("Passaggio 3 di 4") && g.includes("90 °C") && g.includes("7 min"), `guida, passaggio 3: ${g}`);
   await page.click("#tm-dlg [data-next]"); assert((await one()).includes("Fuori dal Bimby"), "guida: passaggio fuori dal robot");
   await page.click("#tm-dlg [data-prev]"); await page.click("#tm-dlg [data-view=list]");
   assert((await page.textContent("#tm-dlg .tm-card:nth-child(1)")).includes("600 g") && await page.$$eval("#tm-dlg .tm-card.bimby", (l) => l.length) === 3, "dosi o passaggi del Bimby");
   assert((await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).replace(/\s+/g, " ").includes("7 min") && (await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).includes("90 °C"), "tempo e temperatura della ricetta");
+  assert(await page.$$eval("#tm-dlg .tm-copy", (l) => l.map((b) => b.classList.contains("ok")).join()) === "true,false,false,false", "spunta dei passaggi copiati");
+  // senza gli appunti moderni resta il metodo classico
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("no"); }; document.addEventListener("copy", () => { window.__clip = document.activeElement.value; }, { once: true }); });
+  await page.click("#tm-dlg .tm-card:nth-child(4) .tm-copy"); await page.waitForSelector("#tm-dlg .tm-card:nth-child(4) .tm-copy.ok");
+  assert(await clip() === "Versare nelle coppette, servire.", `copia classica: ${await clip()}`);
   await page.waitForTimeout(300); await shot("bimby");
   await page.click("#tm-dlg .tm-card:nth-child(3) [data-edit]");
   await page.fill(".tm-edit [name=m]", "9"); await page.selectOption(".tm-edit [name=speed]", "9"); await page.check(".tm-edit [name=rev]"); await shot("bimby-modifica");
