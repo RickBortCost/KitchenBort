@@ -5,10 +5,11 @@ import { SLOTS, parseItem } from "./pdfplan.js";
 import * as Diary from "./diary.js";
 import { initSweets } from "./sweets-ui.js";
 import * as Cook from "./cook.js";
+import { initBimby } from "./bimby-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.16.0";
+export const VERSION = "1.17.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -27,7 +28,7 @@ const ss = {
 };
 
 // stato della sincronizzazione (dichiarato qui: ls.set lo usa per segnare le modifiche)
-const SYNC_KEYS = ["plan", "weeks", "shop", "pantry", "diary", "sweets", "book", "settings", "key"];
+const SYNC_KEYS = ["plan", "weeks", "shop", "pantry", "diary", "sweets", "book", "bimby", "settings", "key"];
 const raw = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} } };
 const syncMeta = () => { try { return JSON.parse(raw.get("kb.syncmeta") ?? "{}"); } catch { return {}; } };
 let syncTimer = null, syncBusy = false, syncCreds = null, Sync = null, sharePullAt = 0;
@@ -39,6 +40,7 @@ const state = {
   pantry: ls.get("pantry", {}),
   diary: ls.get("diary", {}),
   sweets: ls.get("sweets", {}),
+  bimby: ls.get("bimby", {}), // impostazioni Bimby corrette dall'utente, per ricetta
   book: ls.get("book"), // ricettario importato da PDF
   monday: mondayOf(),
 };
@@ -420,7 +422,7 @@ function openMeal(date, i) {
     ${m.recipe?.length ? Cook.tabsHtml : ""}
     <section data-pane="ing">${settings().people > 1 ? `<p class="meta">Dosi per persona</p>` : ""}<ul class="ing tiles" id="mv-ing">${Cook.tiles(tileItems, esc, done)}</ul></section>
     ${m.recipe?.length ? `<section data-pane="steps" hidden>${m.prep_min ? `<p class="meta">Tempo totale: ${esc(m.prep_min)} min</p>` : ""}${Cook.stepList(m.recipe, esc)}</section>
-    <button type="button" class="primary wide" id="mv-cook">Cucina passo passo</button>` : ""}
+    <button type="button" class="primary wide" id="mv-cook">Cucina passo passo</button><button type="button" class="ghost wide" id="mv-tm">Esporta per Bimby</button>` : ""}
     ${m.tips ? `<p class="kb-tip">💡 ${esc(m.tips)}</p>` : ""}
     ${nutriHtml(m.items)}
     ${m.variant || m.original ? deltaHtml(kcalDelta(m.items, (m.original ?? planMeal(date, m.slot))?.items)) : ""}
@@ -436,6 +438,10 @@ function openMeal(date, i) {
   if (!dlg.open) dlg.showModal();
   Cook.wireTiles($("#mv-ing"), done); Cook.wireTabs(body);
   const cook = (at) => Cook.guide({ title: m.title, note: settings().people > 1 ? "Dosi per persona." : "", items: tileItems, steps: m.recipe }, { esc, at, done });
+  // il Bimby cucina per tutti: dosi moltiplicate per le persone, senza le quantità "a testa" scritte nel testo
+  $("#mv-tm")?.addEventListener("click", () => { const n = settings().people || 1; bimby.open({ id: `pasto:${m.title}`, title: m.title, note: n > 1 ? `Dosi per ${n} persone` : "", baking: [],
+    steps: n > 1 ? m.recipe.map((s) => s.replace(/ \(\d[^)]*\b(g|ml|pz)\)/g, "")) : m.recipe,
+    items: (k) => (m.items ?? []).map((x) => { const qty = typeof x.qty === "number" ? x.qty * n / k : null; return { food: x.food, qty, unit: x.unit, text: prettyQty(qty ?? x.qty, x.unit) }; }) }); });
   $("#mv-cook")?.addEventListener("click", () => cook(0));
   body.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => cook(Number(b.dataset.go)));
   $("#mv-reset")?.addEventListener("click", () => { day.meals[i] = m.original; w.changedAt = new Date().toISOString(); saveWeeks(); render(); openMeal(date, i); });
@@ -772,21 +778,21 @@ $("#set-form").addEventListener("submit", (ev) => {
   render();
 });
 $("#set-export").onclick = () => download(`kitchenbort-backup-${isoDate(new Date())}.json`,
-  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, pantry: state.pantry, diary: state.diary, sweets: state.sweets, book: state.book, settings: ls.get("settings", {}) }, null, 1), "application/json");
+  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, pantry: state.pantry, diary: state.diary, sweets: state.sweets, book: state.book, bimby: state.bimby, settings: ls.get("settings", {}) }, null, 1), "application/json");
 $("#set-import").onchange = async (ev) => {
   const f = ev.target.files?.[0]; ev.target.value = ""; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
     if (j.app !== "KitchenBort") throw new Error("file non valido");
-    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {}; state.pantry = j.pantry ?? {}; state.diary = j.diary ?? {}; state.sweets = j.sweets ?? {}; state.book = j.book ?? null;
-    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); ls.set("pantry", state.pantry); ls.set("diary", state.diary); ls.set("sweets", state.sweets); ls.set("book", state.book); if (j.settings) ls.set("settings", j.settings);
+    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {}; state.pantry = j.pantry ?? {}; state.diary = j.diary ?? {}; state.sweets = j.sweets ?? {}; state.book = j.book ?? null; state.bimby = j.bimby ?? {};
+    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); ls.set("pantry", state.pantry); ls.set("diary", state.diary); ls.set("sweets", state.sweets); ls.set("book", state.book); ls.set("bimby", state.bimby); if (j.settings) ls.set("settings", j.settings);
     $("#set-dlg").close(); render(); alert("Backup importato.");
   } catch (e) { alert(`Impossibile importare: ${e.message}`); }
 };
 $("#set-wipe").onclick = () => {
   if (!confirm("Eliminare piano, menu, liste, diario, ricette, impostazioni e chiave API da questo dispositivo?")) return;
   raw.set("kb.synckey", null); raw.set("kb.syncmeta", null); raw.set("kb.synclast", null);
-  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "sweets", "book", "sweetview", "settings", "key"]) ls.set(k, null, true);
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "sweets", "book", "bimby", "sweetview", "settings", "key"]) ls.set(k, null, true);
   ss.set("key", null);
   Object.assign(state, { plan: null, weeks: {}, shop: {}, pantry: {}, diary: {}, sweets: {}, book: null });
   $("#set-dlg").close(); render();
@@ -842,7 +848,7 @@ function applyDoc(doc, local) {
   }
   if (doc.secret && raw.get("kb.syncapi") === "1" && doc.secret.t > (m.key ?? 0) && doc.secret.v) { ls.set("key", doc.secret.v, true); m.key = doc.secret.t; }
   raw.set("kb.syncmeta", JSON.stringify(m));
-  Object.assign(state, { plan: ls.get("plan"), weeks: ls.get("weeks", {}), shop: ls.get("shop", {}), pantry: ls.get("pantry", {}), diary: ls.get("diary", {}), sweets: ls.get("sweets", {}), book: ls.get("book") });
+  Object.assign(state, { plan: ls.get("plan"), weeks: ls.get("weeks", {}), shop: ls.get("shop", {}), pantry: ls.get("pantry", {}), diary: ls.get("diary", {}), sweets: ls.get("sweets", {}), book: ls.get("book"), bimby: ls.get("bimby", {}) });
   render();
 }
 function syncStatus(text, err) {
@@ -955,7 +961,8 @@ $("#sh-close").onclick = () => {
 };
 
 // ---------------------------------------------------------------- RICETTE
-const sweets = initSweets({ $, esc, get: () => state.sweets ?? {}, set: (v) => { state.sweets = v; ls.set("sweets", v); },
+const bimby = initBimby({ esc, get: () => state.bimby ?? {}, set: (v) => { state.bimby = v; ls.set("bimby", v); } });
+const sweets = initSweets({ $, esc, bimby, get: () => state.sweets ?? {}, set: (v) => { state.sweets = v; ls.set("sweets", v); },
   book: { get: () => state.book, set: (v) => { const old = state.book; ls.set("book", v); if (v && ls.get("book")?.recipes?.length !== v.recipes.length) { ls.set("book", old); return false; } state.book = v; } },
   views: { get: () => ls.get("sweetview", {}), set: (v) => ls.set("sweetview", v) }, status: (html, kind) => setStatus($("#sweet-status"), html, kind) });
 
