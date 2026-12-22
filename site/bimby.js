@@ -288,7 +288,13 @@ export function stepLine(c) {
   const acc = c.set?.acc ? `${c.set.acc === "Farfalla" ? "Inserisci la farfalla. " : "Usa il cestello. "}` : "";
   return `${c.where === "fuori" ? "Fuori dal Bimby: " : ""}${acc}${c.text}${add}${c.set ? `: ${setText(c.set)}` : ""}`;
 }
-export const stepsText = (p) => p.cards.filter((c) => c.where !== "nota").map(stepLine).join("\n");
+// un passaggio pronto da incollare in Cookidoo: testo, ingredienti con la dose, impostazioni in fondo
+export function stepCopy(c) {
+  const add = c.add.map((a) => `${a.qty ? `${a.qty} ` : ""}${a.food.charAt(0).toLowerCase()}${a.food.slice(1)}`).join(", ");
+  const acc = c.set?.acc === "Farfalla" ? "Inserire la farfalla." : c.set?.acc ? "Usare il cestello." : "";
+  return [acc, `${c.text.replace(/[.\s]+$/, "")}.`, add && `Aggiungere: ${add.replace(/\.$/, "")}.`, c.set && setText(c.set)].filter(Boolean).join(" ");
+}
+export const stepsText = (p) => p.cards.filter((c) => c.where !== "nota").map(stepCopy).join("\n");
 export function shareText(title, note, items, p) {
   const tips = p.cards.map((c) => c.where === "nota" ? `Nota: ${c.text}` : `${c.n}. ${stepLine(c)}${c.est.length && c.set ? " (valori in parte stimati)" : ""}${c.tips.map((x) => `\n   ${x}`).join("")}`);
   return [`${title} · Bimby TM7`, note, "", "INGREDIENTI", itemsText(items), "", "PASSAGGI", ...tips, ...(p.warn.length ? ["", "ATTENZIONE", ...p.warn] : [])].filter((x) => x != null).join("\n");

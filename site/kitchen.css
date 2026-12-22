@@ -385,3 +385,9 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 * { touch-action: pan-x pan-y; }
 html, body { overflow-x: clip; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 @media (pointer: coarse) { html:has(dialog[open]) { overflow: hidden; } }
+
+/* copia del testo di un passaggio */
+.tm-hd { display: flex; align-items: center; gap: 10px; }
+.tm-hd > :first-child { flex: 1; min-width: 0; }
+.tm-copy { flex: none; width: 44px; height: 44px; margin: 0 !important; color: var(--accent); }
+.tm-copy.ok { color: var(--up); border-color: var(--up); background: var(--up-bg); }
