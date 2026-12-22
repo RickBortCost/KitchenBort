@@ -10,6 +10,7 @@ import * as Sync from "../site/sync.js";
 import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
 import { readFile } from "node:fs/promises";
 import * as Sweets from "../site/sweets.js";
+import { isCookbook, parseCookbook } from "../site/cookbook.js";
 import { TIPS, tipOfDay } from "../site/tips.js";
 import { parseFeed, pick } from "../scripts/fetch-news.mjs";
 import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
@@ -344,6 +345,32 @@ t("dolci: ricette salvate, eliminate e unione tra dispositivi", () => {
   assert.ok(Sweets.allRecipes({ [id]: { ...Sweets.BASE[0], name: "Cantucci di casa", t: 1 } }).some((r) => r.name === "Cantucci di casa"));
   const m = Sync.merge({ sweets: { t: 5, v: { a: { id: "a", name: "A", t: 5 }, b: { id: "b", name: "vecchia", t: 1 } } } }, { sweets: { t: 4, v: { b: { id: "b", name: "nuova", t: 4 } } } });
   assert.deepEqual([m.doc.sweets.v.a.name, m.doc.sweets.v.b.name], ["A", "nuova"]);
+});
+
+t("ricettario: tabelle dei pesi, nomi su due righe, elenchi, autori, capitoli senza ricette", () => {
+  const L = (h, x, text) => ({ h, cells: [{ x, text }], text }), foot = (n) => L(12, 34, `Gelato Project v0.1 ${n} www.cucina.li`);
+  const pages = [
+    [L(12, 34, "Introduzione"), L(32, 34, "Attrezzi"), L(22, 34, "Ingredienti"), L(12, 45, "• 1 frigorifero"), foot(1)],
+    [L(12, 34, "Ricette Sorbetto"), L(32, 34, "Prova molto"), L(32, 34, "lunga [new]"), L(12, 38, "Tipo di preparazione: Sorbetto Zuccheri 20%"), L(12, 38, "Temperatura di servizio -12 °C Altri Solidi 1%"), L(12, 38, "Calorie 109 kcal Solidi Totali 2%"),
+      L(12, 38, "Ingredienti 1’000 g 500 g 1’000 g 5’000 g"), L(12, 38, "Formaggio (o altro"), L(12, 200, "300.00 150.00 300.00 1’500.00"), L(12, 38, "formaggio fresco)"), L(12, 38, "Acqua 1’700.50 850.20 1’700.50 8’502.50"),
+      L(12, 34, "Per la variegatura"), L(12, 45, "• 50 g di miele"), L(22, 34, "Preparazione"), L(12, 34, "Consiglio di procedere a freddo e di"), L(12, 34, "aspettare."), L(12, 45, "• Unire tutto e"), L(12, 63, "mescolare"), L(12, 34, "Per finire"), L(12, 45, "• Servire"), foot(2)],
+    [L(12, 34, "Ricette d’Autore"), L(32, 34, "Tizia Prova"), L(12, 34, "Biografia."), foot(3)],
+    [L(12, 34, "Ricette d’Autore"), L(22, 34, "Gelato finto"), L(12, 38, "Ingredienti 500 g 1’000 g"), L(12, 38, "Latte 500.00 1’000.00"), L(12, 34, "Procedimento"), L(12, 45, "• Mantecare"), foot(4)],
+  ];
+  assert.ok(isCookbook(pages)); assert.ok(!isCookbook([[L(12, 0, "Piano dieta")]]));
+  const [a, b, ...rest] = parseCookbook(pages);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([a.name, a.cat, a.yield, a.yieldUnit, a.kcal, a.serve, a.id], ["Prova molto lunga", "Sorbetto", 1000, "g", 109, "-12", "gp-sorbetto-prova-molto-lunga"]);
+  assert.deepEqual(a.ingredients.map((i) => [i.food, i.qty, i.note]), [["Formaggio (o altro formaggio fresco)", 300, ""], ["Acqua", 1700.5, ""], ["Miele", 50, "per la variegatura"]]);
+  assert.deepEqual(a.steps, ["Unire tutto e mescolare", "Per finire: servire"]);
+  assert.equal(a.notes, "Consiglio di procedere a freddo e di aspettare.");
+  assert.deepEqual([b.name, b.author, b.ingredients[0].qty, b.steps], ["Gelato finto", "Tizia Prova", 1000, ["Mantecare"]]);
+  // nell'elenco: si personalizza, si elimina, si ripristina; ricerca su più parole
+  assert.equal(Sweets.allRecipes({ [b.id]: { ...b, name: "Mio" } }, [a, b]).filter((r) => r.kind === "gelato").map((r) => r.name).sort().join(), "Mio,Prova molto lunga");
+  assert.equal(Sweets.findRecipe(a.id, { [a.id]: { id: a.id, deleted: true } }, [a, b]), undefined);
+  assert.deepEqual(Sweets.search([a, b], "miele prova").map((r) => r.name), ["Prova molto lunga"]);
+  const m = Sync.merge({ book: { t: 5, v: { recipes: [a] } } }, { book: { t: 9, v: null } });
+  assert.equal(m.doc.book.v, null);
 });
 
 t("menù: piatti collegati, dosi senza numero di persone, somma degli ingredienti", () => {

@@ -2,7 +2,7 @@
 // Ricetta: { id, name, yield, yieldUnit, per, ingredients: [{ food, qty, unit, note }], baking: [{ temp, time }], steps: [], notes, t }
 // - yield/yieldUnit: quanto viene con le dosi salvate (es. 120 biscotti); per: pezzi a persona
 // - yield null: non si sa per quante persone o pezzi sono le dosi, quindi si possono solo moltiplicare o dividere
-// - kind: "dolce" (o assente), "salato", "menu"; un menù ha anche dishes: [{ name, id }] con le ricette collegate
+// - kind: "dolce" (o assente), "salato", "gelato", "menu"; un menù ha anche dishes: [{ name, id }] con le ricette collegate
 // - qty null = quanto basta: non cambia con le dosi
 import { parseItem } from "./pdfplan.js";
 
@@ -43,17 +43,34 @@ export const BASE = [
   B("cocco-lime", "Biscotti cocco e lime", 80, [I("Farina", 400), I("Lievito"), I("Amido di mais", 60), I("Burro", 260), I("Zucchero", 200), I("Latte", 80, "ml"), I("Sale"), I("Lime", 6, "pz"), I("Cocco", 40)], [["180", "15/18"]]),
   ...menu2026(),
 ];
-export const isBase = (id) => BASE.some((r) => r.id === id);
+export const isBase = (id, book = []) => [...BASE, ...book].some((r) => r.id === id);
 
 // ricette visibili: quelle di partenza (salvo modifiche o eliminazioni) + quelle dell'utente
-export function allRecipes(saved = {}) {
-  const map = new Map(BASE.map((r) => [r.id, r]));
+// book: ricettario importato; le ricette salvate con lo stesso id lo personalizzano
+export function allRecipes(saved = {}, book = []) {
+  const map = new Map([...BASE, ...book].map((r) => [r.id, r]));
   for (const r of Object.values(saved ?? {})) if (r?.id) map.set(r.id, r);
   return [...map.values()].filter((r) => !r.deleted).map((r) => structuredClone(r)).sort((a, b) => a.name.localeCompare(b.name, "it"));
 }
+export function findRecipe(id, saved = {}, book = []) {
+  const r = saved?.[id] ?? book.find((x) => x.id === id) ?? BASE.find((x) => x.id === id);
+  return r && !r.deleted ? structuredClone(r) : undefined;
+}
+// ricerca per nome, categoria o ingrediente (tutte le parole); prima chi ha le parole nel nome
+const plain = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export function search(recipes, q) {
+  const words = plain(q).split(/[^a-z0-9]+/).filter(Boolean); if (!words.length) return [];
+  const has = (text) => words.every((w) => text.includes(w)), A = [], B = [];
+  for (const r of recipes) {
+    const n = plain(r.name);
+    if (has(n)) A.push(r); else if (has(`${n} ${plain(r.cat)} ${plain(r.author)} ${plain(r.ingredients.map((i) => i.food).join(" "))} ${plain((r.dishes ?? []).map((d) => d.name).join(" "))}`)) B.push(r);
+  }
+  const rank = (r) => { const n = plain(r.name), w = words.join(" "); return n === w ? 0 : n.startsWith(w) ? 1 : 2; };
+  return [...A.sort((a, b) => rank(a) - rank(b)), ...B];
+}
 export const newId = () => `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 export const kindOf = (r) => r.kind ?? "dolce";
-export const blankRecipe = (kind = "dolce") => ({ id: newId(), kind, name: "", ...(kind === "dolce" ? { yield: 40, yieldUnit: "biscotti", per: 4 } : { yield: 4, yieldUnit: "persone", per: 1 }),
+export const blankRecipe = (kind = "dolce") => ({ id: newId(), kind, name: "", ...(kind === "dolce" ? { yield: 40, yieldUnit: "biscotti", per: 4 } : kind === "gelato" ? { yield: 1000, yieldUnit: "g", per: 100 } : { yield: 4, yieldUnit: "persone", per: 1 }),
   ingredients: [], baking: [], steps: [], notes: "", ...(kind === "menu" ? { dishes: [] } : {}), t: 0 });
 // somma degli ingredienti di più ricette (stesso nome e unità); q.b. resta tale se nessuna ha una dose
 export function sumIngredients(recipes) {
@@ -94,7 +111,7 @@ export function fraction(q) {
 const PLURAL = { cucchiaio: "cucchiai", cucchiaino: "cucchiaini", bustina: "bustine", fetta: "fette", tazza: "tazze", bicchiere: "bicchieri", vasetto: "vasetti", confezione: "confezioni" };
 export function qtyText({ qty, unit }) {
   if (qty == null) return "q.b.";
-  if (unit === "g" || unit === "ml") return `${it(qty, qty < 10 ? 1 : 0)} ${unit}`;
+  if (unit === "g" || unit === "ml") return `${it(qty, qty < 1 ? 2 : qty < 10 ? 1 : 0)} ${unit}`;
   const f = fraction(qty);
   if (f == null) return unit === "pz" ? it(qty, 2) : "un pizzico";
   return unit === "pz" ? f : `${f} ${qty > 1.1 ? PLURAL[unit] ?? unit : unit}`;

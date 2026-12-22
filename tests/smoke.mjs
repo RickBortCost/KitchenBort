@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { chromium, devices } from "playwright";
-import { weekFor, VARIANTS, SHOPPING, sse, PDF_LIST_HTML, PDF_TABLE_HTML, SCHEMA_HTML, SCHEMA_DAYS } from "./fixtures.mjs";
+import { weekFor, VARIANTS, SHOPPING, sse, PDF_LIST_HTML, PDF_TABLE_HTML, SCHEMA_HTML, SCHEMA_DAYS, COOKBOOK_HTML } from "./fixtures.mjs";
 import { parseItem } from "../site/pdfplan.js";
 import { findFood } from "../site/foods.js";
 
@@ -94,6 +94,7 @@ await pdfPage.setViewportSize({ width: 1320, height: 900 });
 await pdfPage.setContent(SCHEMA_HTML);
 const SCHEMA_PNG = await pdfPage.screenshot({ fullPage: true });
 const SCHEMA_PDF = await pdfPage.pdf({ width: "1400px", height: "1000px", printBackground: true });
+const COOKBOOK_PDF = await makePdf(COOKBOOK_HTML.replaceAll("<table", "<table "));
 await pdfPage.close();
 const planText = () => page.textContent("#plan-view");
 const pickDay = async (n) => { await page.click(`#plan-days button[data-v="${n}"]`); await page.waitForSelector(`#plan-days button[data-v="${n}"].on`); };
@@ -609,6 +610,35 @@ await test("ricette salate e menù: piatti collegati, dosi, persone, nuovo menù
   await page.click('#sweet-list .sweet:has-text("Cena")');
   assert(await page.$$eval("[data-dish]", (l) => l.length) === 2 && await qty("Farina") === "1138 g", "ricetta collegata e sommata");
   await page.click("#sweet-x button");
+});
+
+await test("gelati: ricettario in PDF, indice per categoria, ricerca, dosi a peso, personalizzazione, rimozione", async () => {
+  await page.click("[data-tab=sweets]");
+  await page.setInputFiles("#sweet-file", { name: "piano.pdf", mimeType: "application/pdf", buffer: PDF_LIST });
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("non riconosco"), null, { timeout: 20000 });
+  await page.setInputFiles("#sweet-file", { name: "gelati.pdf", mimeType: "application/pdf", buffer: COOKBOOK_PDF });
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("Importate 3 ricette"), null, { timeout: 20000 });
+  assert((await page.$$eval(".idx summary", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ")).join("|"))) === "Gelato Artigianale 1|Coperture & Variegati 1|Ricette d’Autore 1", "indice");
+  await page.click('.idx[data-cat="Gelato Artigianale"] summary');
+  await page.click('.idx-row:has-text("Crema di prova")');
+  const qty = (food) => page.$$eval("#sw-ing li", (l, f) => l.find((x) => x.querySelector("span").firstChild.textContent === f)?.querySelector("b").textContent, food);
+  assert(await qty("Latte Intero") === "700 g" && (await page.textContent("#sweet-body")).includes("180 kcal"), "ricetta del libro");
+  await page.fill("#sw-people", "5");
+  assert(await qty("Latte Intero") === "350 g", "100 g a testa per 5 persone");
+  await page.click('#sw-mode [data-m="pieces"]'); await page.fill("#sw-pieces", "2000");
+  assert(await qty("Zucchero") === "400 g", "dosi per peso");
+  await page.click("#sw-edit"); await page.fill("#se-name", "Crema mia"); await page.click("#sw-form [type=submit]");
+  await page.click("#sweet-x button");
+  assert(await page.isVisible('.idx-row:has-text("Crema mia")'), "la categoria resta aperta e mostra la modifica");
+  await page.fill("#sweet-q", "pistacchio autrice");
+  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 1, "ricerca per ingrediente e autore");
+  await page.fill("#sweet-q", "cantucci");
+  assert((await page.textContent("#sweet-list")).includes("Cantucci"), "ricerca in tutte le ricette");
+  await page.fill("#sweet-q", "");
+  await page.reload(); await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="gelato"]');
+  assert(await page.$$eval(".idx", (l) => l.length) === 3, "ricettario conservato");
+  await page.click("#sweet-book-del");
+  assert(await page.isHidden("#sweet-book") && await page.$$eval(".idx", (l) => l.length) === 1, "resta la ricetta personalizzata");
 });
 
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });

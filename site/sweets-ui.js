@@ -1,4 +1,4 @@
-// Scheda Ricette (dolci, salati, menù): elenco, dosi per persone / pezzi / moltiplica-dividi, editor e importazione.
+// Scheda Ricette (dolci, salati, gelati, menù): elenco, indice e ricerca, dosi per persone / pezzi / moltiplica-dividi, editor e importazione.
 import * as S from "./sweets.js";
 
 const UNITS = [["g", "g"], ["ml", "ml"], ["pz", "pz"], ["cucchiaio", "cucchiai"], ["cucchiaino", "cucchiaini"], ["", "q.b."]];
@@ -6,12 +6,14 @@ const it = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("it-
 const inp = (n) => n == null ? "" : String(Math.round(n * 1000) / 1000).replace(".", ",");
 const nPeople = (n) => { const k = Math.max(1, Math.round(n)); return `${Math.abs(n - k) > 0.01 ? "circa " : ""}${it(k, 0)} ${k === 1 ? "persona" : "persone"}`; };
 
-// deps: { $, esc, get(), set(recipes), views: { get(), set(v) }, status(html, kind) }
-export function initSweets({ $, esc, get, set, views, status }) {
+// deps: { $, esc, get(), set(recipes), book: { get(), set(v) → false se non c'è spazio }, views: { get(), set(v) }, status(html, kind) }
+export function initSweets({ $, esc, get, set, book, views, status }) {
   const dlg = $("#sweet-dlg"), body = $("#sweet-body");
-  let dirty = false, kind = "dolce";
-  const list = () => S.allRecipes(get());
-  const find = (id) => list().find((r) => r.id === id);
+  let dirty = false, kind = "dolce", busy = false;
+  const open = new Set(); // categorie aperte nell'indice
+  const bookOf = () => book.get()?.recipes ?? [];
+  const list = () => S.allRecipes(get(), bookOf());
+  const find = (id) => S.findRecipe(id, get(), bookOf());
   const save = (...rs) => { const all = { ...get() }; for (const r of rs) all[r.id] = { ...r, t: Date.now() }; set(all); };
   const viewOf = (r) => views.get()[r.id] ?? { mode: r.yield > 0 ? "people" : "mult" };
   // ingredienti di un menù senza lista propria: somma delle ricette collegate
@@ -21,20 +23,53 @@ export function initSweets({ $, esc, get, set, views, status }) {
   // ---- elenco
   const bakeText = (r) => r.baking.map((b) => [b.temp && `${b.temp}°`, b.time && `${b.time} min`].filter(Boolean).join(" · ")).filter(Boolean).join(", poi ");
   const yieldText = (r, f = 1) => !(r.yield > 0) ? "" : S.forPeople(r) ? `per ${nPeople(r.yield * f)}` : `${it(r.yield * f, 0)} ${r.yieldUnit}`;
-  function render() {
-    const rs = list().filter((r) => S.kindOf(r) === kind);
-    document.querySelectorAll("#sweet-kind [data-k]").forEach((b) => b.classList.toggle("on", b.dataset.k === kind));
-    $("#sweet-new").textContent = kind === "menu" ? "＋ Nuovo menù" : "＋ Nuova ricetta";
-    $("#sweet-list").innerHTML = rs.map((r) => {
-      const f = S.factorOf(r, viewOf(r));
-      return `<button class="meal sweet" data-id="${esc(r.id)}">
+  const KIND = { dolce: "Dolci", salato: "Salati", gelato: "Gelati", menu: "Menù" };
+  const card = (r, where = "") => {
+    const f = S.factorOf(r, viewOf(r)), k = S.kindOf(r);
+    return `<button class="meal sweet" data-id="${esc(r.id)}">
         <span class="meal-title">${esc(r.name)}</span>
-        <span class="meal-sub">${esc((kind === "menu" && r.dishes?.length ? r.dishes.map((d) => d.name) : r.ingredients.map((i) => i.food)).join(" · "))}</span>
-        <span class="meal-time">${esc([yieldText(r, f), bakeText(r)].filter(Boolean).join(" · "))}${Math.abs(f - 1) > 0.001 ? ` <span class="tag new">dosi ×${it(f, 2)}</span>` : ""}</span>
+        <span class="meal-sub">${esc((k === "menu" && r.dishes?.length ? r.dishes.map((d) => d.name) : r.ingredients.map((i) => i.food)).join(" · "))}</span>
+        <span class="meal-time">${esc([where, yieldText(r, f), bakeText(r)].filter(Boolean).join(" · "))}${Math.abs(f - 1) > 0.001 ? ` <span class="tag new">dosi ×${it(f, 2)}</span>` : ""}</span>
       </button>`;
-    }).join("") || `<p class="empty">${kind === "menu" ? "Nessun menù. Creane uno" : "Nessuna ricetta. Creane una"} o importa un file Excel.</p>`;
-    $("#sweet-list").querySelectorAll("[data-id]").forEach((b) => b.onclick = () => openRecipe(b.dataset.id));
-    $("#sweet-restore").hidden = !S.BASE.some((r) => get()[r.id]?.deleted);
+  };
+  // indice: una riga per ricetta, con le iniziali nelle categorie lunghe
+  const line = (r) => `<button class="idx-row" data-id="${esc(r.id)}"><span>${esc(r.name)}</span>${r.author ? `<small>${esc(r.author)}</small>` : ""}</button>`;
+  const lines = (rs) => {
+    if (rs.length < 30) return rs.map(line).join("");
+    let last = "", out = "";
+    for (const r of rs) {
+      const c = r.name.normalize("NFD").charAt(0).toUpperCase(), L = /[A-Z]/.test(c) ? c : "#";
+      if (L !== last) { out += `<b class="idx-l">${L}</b>`; last = L; }
+      out += line(r);
+    }
+    return out;
+  };
+  const wire = (el) => el.querySelectorAll("[data-id]").forEach((b) => b.onclick = () => openRecipe(b.dataset.id));
+  function render() {
+    const all = list(), box = $("#sweet-list"), q = $("#sweet-q").value.trim();
+    document.querySelectorAll("#sweet-kind [data-k]").forEach((b) => b.classList.toggle("on", !q && b.dataset.k === kind));
+    $("#sweet-new").textContent = kind === "menu" ? "＋ Nuovo menù" : "＋ Nuova ricetta";
+    const src = book.get();
+    $("#sweet-book").hidden = !(src && kind === "gelato" && !q);
+    if (src) $("#sweet-book-src").textContent = `${src.title}: ${src.recipes.length} ricette. Solo per uso personale.`;
+    $("#sweet-restore").hidden = !Object.values(get()).some((r) => r?.deleted && S.isBase(r.id, bookOf()));
+    if (q) {
+      const rs = S.search(all, q);
+      box.innerHTML = `<p class="meta">${rs.length === 1 ? "1 ricetta trovata" : `${rs.length} ricette trovate`}${rs.length > 60 ? ": ecco le prime 60, aggiungi una parola per restringere" : ""}.</p>${rs.slice(0, 60).map((r) => card(r, r.cat || KIND[S.kindOf(r)])).join("")}`;
+      return wire(box);
+    }
+    const rs = all.filter((r) => S.kindOf(r) === kind), cats = new Map();
+    for (const r of rs) if (!r.cat) (cats.get("") ?? cats.set("", []).get("")).push(r);
+    if (rs.some((r) => r.cat)) {
+      for (const c of new Set([...bookOf().map((r) => r.cat), ...rs.map((r) => r.cat)])) { const l = rs.filter((r) => r.cat && r.cat === c); if (l.length) cats.set(c, l); }
+      box.innerHTML = [...cats].map(([c, l]) => c ? `<details class="idx" data-cat="${esc(c)}"${open.has(c) ? " open" : ""}><summary><span>${esc(c)}</span><span class="tag">${l.length}</span></summary><div class="idx-list">${open.has(c) ? lines(l) : ""}</div></details>` : l.map((r) => card(r)).join("")).join("");
+      box.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => {
+        const c = d.dataset.cat, el = d.querySelector(".idx-list");
+        if (!d.open) return void open.delete(c);
+        open.add(c); if (!el.childElementCount) { el.innerHTML = lines(cats.get(c)); wire(el); }
+      }));
+    } else box.innerHTML = rs.map((r) => card(r)).join("") || `<p class="empty">${{ menu: "Nessun menù. Creane uno o importa un file Excel.", gelato: "Nessun gelato. Crea una ricetta o importa il PDF di Gelato Project." }[kind] ?? "Nessuna ricetta. Creane una o importa un file Excel."}</p>`;
+    wire(box);
   }
 
   // ---- ricetta con le dosi
@@ -44,19 +79,21 @@ export function initSweets({ $, esc, get, set, views, status }) {
     const r = withItems(saved), menu = S.kindOf(r) === "menu", known = r.yield > 0;
     let v = { ...(start ?? viewOf(r)) };
     const people = S.forPeople(r), pieces = known && !people;
-    const modes = [...(known ? [["people", "Persone"]] : []), ...(pieces ? [["pieces", r.yieldUnit.charAt(0).toUpperCase() + r.yieldUnit.slice(1)]] : []), ["mult", "× o ÷"]];
+    const modes = [...(known ? [["people", "Persone"]] : []), ...(pieces ? [["pieces", r.yieldUnit === "g" ? "Peso" : r.yieldUnit.charAt(0).toUpperCase() + r.yieldUnit.slice(1)]] : []), ["mult", "× o ÷"]];
     if (!modes.some(([m]) => m === v.mode)) v = { mode: known ? "people" : "mult" };
+    const grams = r.yieldUnit === "g";
     const stepper = (k, val, label, step) => `<div class="stepper"><button type="button" class="icon-btn" data-step="${-step}" data-for="${k}" aria-label="Meno">−</button>
       <input id="sw-${k}" inputmode="decimal" autocomplete="off" value="${esc(inp(val))}" aria-label="${esc(label)}"><button type="button" class="icon-btn" data-step="${step}" data-for="${k}" aria-label="Più">+</button><span>${esc(label)}</span></div>`;
     const controls = () => {
       const f = S.factorOf(r, v);
-      if (v.mode === "people") return stepper("people", r.yield * f / (people ? 1 : v.per ?? r.per), "persone", 1) + (pieces ? stepper("per", v.per ?? r.per, `${r.yieldUnit} a testa`, 1) : "");
-      if (v.mode === "pieces") return stepper("pieces", Math.round(r.yield * f), r.yieldUnit, r.yield >= 60 ? 10 : r.yield >= 24 ? 5 : 1);
+      if (v.mode === "people") return stepper("people", r.yield * f / (people ? 1 : v.per ?? r.per), "persone", 1) + (pieces ? stepper("per", v.per ?? r.per, `${r.yieldUnit} a testa`, grams ? 10 : 1) : "");
+      if (v.mode === "pieces") return stepper("pieces", Math.round(r.yield * f), r.yieldUnit, grams ? 100 : r.yield >= 60 ? 10 : r.yield >= 24 ? 5 : 1);
       return `<div class="seg" id="sw-op"><button type="button" data-op="x" class="${v.op !== "/" ? "on" : ""}">× Moltiplica</button><button type="button" data-op="/" class="${v.op === "/" ? "on" : ""}">÷ Dividi</button></div>${stepper("n", v.n ?? 1, "volte", 1)}`;
     };
     body.innerHTML = `
       <h3 class="meal-h">${esc(r.name)}</h3>
-      <p class="meta">${known ? `Ricetta base: ${esc(yieldText(r))}` : `Non è indicato per quante persone sono le dosi. <button type="button" class="linkbtn" id="sw-setpeople">Indicalo</button>`}${pieces ? ` · ${esc(nPeople(S.basePeople(r)))} (${esc(it(r.per))} a testa)` : ""}</p>
+      <p class="meta">${known ? `Ricetta base: ${esc(yieldText(r))}` : `Non è indicato per quante persone sono le dosi. <button type="button" class="linkbtn" id="sw-setpeople">Indicalo</button>`}${pieces ? ` · ${esc(nPeople(S.basePeople(r)))} (${esc(it(r.per))}${grams ? " g" : ""} a testa)` : ""}</p>
+      ${r.cat || r.kcal || r.serve ? `<p class="meta">${esc([r.cat, r.author, r.kcal && `${it(r.kcal, 0)} kcal per 100 g`, r.serve && `da servire a ${r.serve.replace("-", "−")} °C`].filter(Boolean).join(" · "))}</p>` : ""}
       <div class="kb-card dose" id="sw-dose">
         <b>Quanto ne vuoi fare?</b>
         <div class="chips dose-quick">${[[0.5, "Metà"], [1, "Base"], [2, "Doppia"], [3, "Tripla"]].map(([f, t]) => `<button type="button" data-q="${f}">${t}</button>`).join("")}</div>
@@ -65,10 +102,11 @@ export function initSweets({ $, esc, get, set, views, status }) {
         <p class="dose-sum" id="sw-sum" aria-live="polite"></p>
       </div>
       ${menu && r.dishes?.length ? `<h4>Piatti</h4><ol class="dishes">${r.dishes.map((d, i) => `<li><span>${esc(d.name)}</span>${find(d.id) ? `<button type="button" class="linkbtn" data-dish="${i}">Ricetta</button>` : `<button type="button" class="linkbtn" data-newdish="${i}">＋ Crea ricetta</button>`}</li>`).join("")}</ol>` : ""}
-      <h4>${menu ? "Ingredienti di tutto il menù" : "Ingredienti"}</h4><ul class="ing" id="sw-ing"></ul>
+      ${r.ingredients.length ? `<h4>${menu ? "Ingredienti di tutto il menù" : "Ingredienti"}</h4>` : ""}<ul class="ing" id="sw-ing"></ul>
       ${bakeText(r) ? `<h4>Cottura</h4><ul class="eq">${r.baking.map((b, i) => `<li>${r.baking.length > 1 ? `${i + 1}ª cottura: ` : ""}<b>${esc([b.temp && `${b.temp}°`, b.time && `${b.time} min`].filter(Boolean).join(" · "))}</b></li>`).join("")}</ul><p class="hint" id="sw-bake" hidden>Temperatura e tempo restano gli stessi: cambia il numero di teglie.</p>` : ""}
       ${r.steps.length ? `<h4>Preparazione</h4><ol class="steps">${r.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
       ${r.notes ? `<p class="kb-tip">${esc(r.notes)}</p>` : ""}
+      ${r.src ? `<p class="hint">Fonte: ${esc(r.src)}</p>` : ""}
       <div class="sec-row"><button type="button" class="primary" id="sw-edit">Personalizza</button><button type="button" class="ghost" id="sw-dup">Duplica</button></div>`;
     // aggiorna dosi e riepilogo senza toccare il campo in cui si sta scrivendo
     const paint = () => {
@@ -159,7 +197,7 @@ export function initSweets({ $, esc, get, set, views, status }) {
       <select class="ds-id" aria-label="Ricetta collegata"><option value="">Nessuna ricetta collegata</option>${list().filter((x) => S.kindOf(x) !== "menu").map((x) => `<option value="${esc(x.id)}"${x.id === d.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>`;
   function edit(r, isNew = false, onSaved) {
     const menu = S.kindOf(r) === "menu";
-    const units = [...new Set(["biscotti", "persone", "fette", "porzioni", "pezzi", r.yieldUnit])];
+    const units = [...new Set([...(S.kindOf(r) === "gelato" ? ["g"] : []), "biscotti", "persone", "fette", "porzioni", "pezzi", r.yieldUnit])];
     body.innerHTML = `
       <h3 class="meal-h">${isNew ? (menu ? "Nuovo menù" : "Nuova ricetta") : "Personalizza"}</h3>
       <form id="sw-form" class="sw-form">
@@ -180,7 +218,7 @@ export function initSweets({ $, esc, get, set, views, status }) {
         <label>Note<input id="se-notes" value="${esc(r.notes ?? "")}" placeholder="facoltative"></label>
         <p class="err-text" id="se-err" role="alert"></p>
         <div class="sec-row"><button type="submit" class="primary">Salva</button><button type="button" class="ghost" id="se-cancel">Annulla</button>
-          ${!isNew && S.isBase(r.id) && get()[r.id] ? `<button type="button" class="ghost" id="se-orig">Ripristina originale</button>` : ""}
+          ${!isNew && S.isBase(r.id, bookOf()) && get()[r.id] ? `<button type="button" class="ghost" id="se-orig">Ripristina originale</button>` : ""}
           ${isNew ? "" : `<button type="button" class="ghost danger" id="se-del">Elimina</button>`}</div>
       </form>`;
     const perBox = () => { $("#se-perbox").hidden = $("#se-unit").value === "persone"; };
@@ -216,14 +254,14 @@ export function initSweets({ $, esc, get, set, views, status }) {
         ingredients.push({ food, qty, unit: qty == null ? "" : u, note: row.dataset.note });
       }
       const dishes = menu ? [...$("#se-dishes").querySelectorAll(".ed-dish")].map((x) => { const did = x.querySelector(".ds-id").value; return { name: x.querySelector(".ds-name").value.trim() || find(did)?.name || "", ...(did ? { id: did } : {}) }; }).filter((d) => d.name) : null;
-      if (!ingredients.length && !dishes?.length) return fail(menu ? "Aggiungi almeno un piatto." : "Aggiungi almeno un ingrediente.");
+      if (!ingredients.length && !dishes?.length && !$("#se-steps").value.trim()) return fail(menu ? "Aggiungi almeno un piatto." : "Aggiungi almeno un ingrediente.");
       const baking = [...$("#se-bake").querySelectorAll(".ed-row")].map((x) => ({ temp: x.querySelector(".bk-temp").value.replace(/[^\d]/g, ""), time: x.querySelector(".bk-time").value.replace(/\s*min.*$/i, "").trim() })).filter((b) => b.temp || b.time);
-      save({ id: r.id, kind: S.kindOf(r), name, yield: y, yieldUnit: unit, per: unit === "persone" ? 1 : per || 1, ...(menu ? { dishes } : {}), ingredients, baking, steps: $("#se-steps").value.split("\n").map((s) => s.trim()).filter(Boolean), notes: $("#se-notes").value.trim() });
+      save({ id: r.id, kind: S.kindOf(r), name, ...Object.fromEntries(["cat", "author", "serve", "kcal", "src"].filter((k) => r[k]).map((k) => [k, r[k]])), yield: y, yieldUnit: unit, per: unit === "persone" ? 1 : per || 1, ...(menu ? { dishes } : {}), ingredients, baking, steps: $("#se-steps").value.split("\n").map((s) => s.trim()).filter(Boolean), notes: $("#se-notes").value.trim() });
       onSaved?.();
       setView(r, null); render(); openRecipe(r.id);
     });
     $("#se-cancel").onclick = () => { if (!dirty || confirm("Annullare le modifiche?")) back(); };
-    if ($("#se-orig")) $("#se-orig").onclick = () => { if (!confirm("Tornare alla ricetta originale? Le tue modifiche a questa ricetta andranno perse.")) return; save(S.BASE.find((b) => b.id === r.id)); setView(r, null); render(); openRecipe(r.id); };
+    if ($("#se-orig")) $("#se-orig").onclick = () => { if (!confirm("Tornare alla ricetta originale? Le tue modifiche a questa ricetta andranno perse.")) return; save([...S.BASE, ...bookOf()].find((b) => b.id === r.id)); setView(r, null); render(); openRecipe(r.id); };
     if ($("#se-del")) $("#se-del").onclick = () => { if (!confirm(`Eliminare «${r.name}»?`)) return; save({ id: r.id, deleted: true }); setView(r, null); dirty = false; dlg.close(); render(); };
     show();
   }
@@ -234,13 +272,32 @@ export function initSweets({ $, esc, get, set, views, status }) {
   $("#sweet-x").addEventListener("submit", guard);
   dlg.addEventListener("close", render);
 
-  document.querySelectorAll("#sweet-kind [data-k]").forEach((b) => b.onclick = () => { kind = b.dataset.k; render(); });
+  document.querySelectorAll("#sweet-kind [data-k]").forEach((b) => b.onclick = () => { kind = b.dataset.k; $("#sweet-q").value = ""; render(); });
   $("#sweet-new").onclick = () => edit(S.blankRecipe(kind), true);
-  $("#sweet-restore").onclick = () => { save(...S.BASE.filter((r) => get()[r.id]?.deleted)); render(); };
+  $("#sweet-restore").onclick = () => { save(...[...S.BASE, ...bookOf()].filter((r) => get()[r.id]?.deleted)); render(); };
+  $("#sweet-q").oninput = render;
+  $("#sweet-book-del").onclick = () => {
+    if (!confirm("Rimuovere il ricettario importato? Le ricette che hai personalizzato restano.")) return;
+    book.set(null); open.clear(); render();
+  };
+  // ricettario in PDF: letto sul dispositivo, resta tra i dati personali
+  async function importBook(f) {
+    if (f.size > 60e6) throw new Error("Il PDF supera 60 MB.");
+    status("Leggo il ricettario…");
+    const [{ extractPages }, C] = await Promise.all([import("./pdfplan.js"), import("./cookbook.js")]);
+    const pages = await extractPages(new Uint8Array(await f.arrayBuffer()), (p, n) => status(`Leggo il ricettario… pagina ${p} di ${n}`), C.isCookbook);
+    const recipes = pages ? C.parseCookbook(pages) : [];
+    if (!recipes.length) throw new Error("In questo PDF non riconosco ricette: per ora leggo il ricettario «Gelato Project». Per una ricetta sola: «Nuova ricetta» e poi «Incolla un elenco».");
+    if (book.set({ title: recipes[0].src.replace(/, p\. \d+$/, ""), recipes }) === false) throw new Error("Spazio insufficiente nel browser: il ricettario non è stato salvato.");
+    kind = "gelato"; $("#sweet-q").value = ""; render();
+    status(`Importate ${recipes.length} ricette: le trovi nell'indice qui sotto o con la ricerca. Restano tra i tuoi dati, non vengono pubblicate.`);
+  }
   $("#sweet-file").onchange = async (ev) => {
-    const f = ev.target.files?.[0]; ev.target.value = ""; if (!f) return;
+    const f = ev.target.files?.[0]; ev.target.value = ""; if (!f || busy) return;
+    busy = true;
     try {
-      if (!/\.xlsx$/i.test(f.name)) throw new Error("Serve un file Excel .xlsx. Da un altro formato: «Nuova ricetta» e poi «Incolla un elenco».");
+      if (/\.pdf$/i.test(f.name)) return await importBook(f);
+      if (!/\.xlsx$/i.test(f.name)) throw new Error("Serve un file Excel .xlsx o il PDF di un ricettario. Da un altro formato: «Nuova ricetta» e poi «Incolla un elenco».");
       if (f.size > 5e6) throw new Error("Il file supera 5 MB.");
       const { recipes, skipped } = await S.importXlsx(await f.arrayBuffer(), list());
       if (recipes.length) save(...recipes);
@@ -248,7 +305,7 @@ export function initSweets({ $, esc, get, set, views, status }) {
       if (recipes.length) status(`Importati ${recipes.length} elementi tra ricette e menù: ${recipes.map((r) => esc(r.name)).join(", ")}${skipped ? ` (${skipped} già presenti)` : ""}. Aprili e tocca «Personalizza» per modificarli.`);
       else if (skipped) status(`Nessuna novità: tutto il contenuto del file è già presente.`);
       else throw new Error("Non ho trovato ricette. Il foglio deve avere il nome nella prima riga e sotto due colonne: ingrediente e dose.");
-    } catch (e) { status(esc(e?.message ?? String(e)), "err"); }
+    } catch (e) { status(esc(e?.message ?? String(e)), "err"); } finally { busy = false; }
   };
   return { render };
 }
