@@ -63,11 +63,14 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 .day-seg button { flex: 1; }
 
 /* dettaglio pasto */
-.meal-dlg { width: min(620px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); padding: 16px 18px; }
+.meal-dlg { width: min(620px, calc(100vw - 24px)); padding: 16px 18px; }
 .meal-dlg h4 { margin: 14px 0 4px; }
 .meal-h { margin: 2px 40px 6px 0; font-size: 19px; }
-.dlg-x { position: absolute; top: 10px; right: 10px; margin: 0; z-index: 1; }
-.dlg-x .icon-btn { width: 34px; height: 34px; }
+/* le finestre stanno sotto la barra di stato del telefono e la X resta visibile anche scorrendo */
+dialog:not(.cook) { inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px); overscroll-behavior: contain; }
+dialog:focus, dialog:focus-visible { outline: none; }
+.dlg-x { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; height: 0; margin: 0 -8px 0 0; }
+.dlg-x .icon-btn { flex: none; width: 44px; height: 44px; margin-top: -6px; background: var(--card); box-shadow: 0 2px 10px rgb(0 0 0 / .18); }
 .variant details { margin: 6px 0; }
 .variant summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 
@@ -82,7 +85,6 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 /* impostazioni */
 .settings input[type=text], .settings input[type=number] { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
 .settings h3 { margin-top: 0; }
-#set-dlg { max-height: calc(100dvh - 40px); }
 .empty .primary { margin-top: 6px; }
 
 /* piano: caricamento, orari ed editor */

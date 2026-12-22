@@ -680,6 +680,28 @@ await test("Bimby: esportazione con le dosi scelte, correzione salvata, copia, s
   await page.waitForTimeout(300); await shot("bimby-biscotti");
   await page.click("#tm-dlg [data-close]"); await page.evaluate(() => document.querySelector("#sweet-dlg").close());
 });
+await test("finestre: X raggiungibile sotto la barra di stato del telefono, anche scorrendo", async () => {
+  const size = page.viewportSize(), cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 393, height: 700 });
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34 } });
+  await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="dolce"]');
+  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.waitForTimeout(300);
+  const probe = () => page.evaluate(() => { const b = document.querySelector("#sweet-x button"), r = b.getBoundingClientRect(), d = document.querySelector("#sweet-dlg").getBoundingClientRect(); return { top: r.top, h: r.height, dt: d.top, db: d.bottom, hit: b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }; });
+  for (const y of [0, 500]) {
+    await page.evaluate((v) => document.querySelector("#sweet-dlg").scrollTo(0, v), y);
+    const q = await probe();
+    assert(q.top >= 59 && q.h >= 44 && q.dt >= 59 && q.db <= 700 - 34 && q.hit, `X non raggiungibile (scorrimento ${y}): ${JSON.stringify(q)}`);
+  }
+  await page.click("#sweet-x button"); assert(!await page.evaluate(() => document.querySelector("#sweet-dlg").open), "la X non chiude");
+  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.waitForTimeout(300); await page.mouse.click(4, 300);
+  assert(!await page.evaluate(() => document.querySelector("#sweet-dlg").open), "il tocco fuori non chiude");
+  // le altre finestre, anche piene, restano nell'area visibile
+  for (const id of ["#meal-dlg", "#set-dlg", "#share-dlg"]) {
+    const r = await page.evaluate((x) => { const d = document.querySelector(x), f = document.createElement("div"); f.style.height = "2000px"; d.append(f); d.showModal(); d.style.animation = "none"; const b = d.getBoundingClientRect(); d.close(); f.remove(); d.style.animation = ""; return [b.top, b.bottom]; }, id);
+    assert(r[0] >= 59 && r[1] <= 700 - 34, `${id} fuori dall'area visibile: ${r}`);
+  }
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: {} }); await cdp.detach(); await page.setViewportSize(size);
+});
 await test("cucina guidata: riquadri, schede, passaggi con timer e dosi scelte", async () => {
   await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="dolce"]');
   await page.click("#sweet-new"); await page.fill("#se-name", "Torta guidata"); await page.fill("#se-yield", "4"); await page.selectOption("#se-unit", "persone");
