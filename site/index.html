@@ -35,6 +35,7 @@
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
       <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/></symbol>
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="m9 9 2 2 4-4"/></symbol>
+      <symbol id="i-cookie" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10 4 4 0 0 1-5-5 4 4 0 0 1-5-5"/><path d="M8.5 8.5v.01M16 15.5v.01M12 12v.01M11 17v.01M7 14v.01"/></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
       <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></symbol>
       <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
@@ -53,6 +54,7 @@
     <button role="tab" data-tab="week"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg><span>Settimana</span></button>
     <button role="tab" data-tab="shop"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg><span>Spesa</span></button>
     <button role="tab" data-tab="diary"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Diario</span></button>
+    <button role="tab" data-tab="sweets"><svg class="ic" aria-hidden="true"><use href="#i-cookie"/></svg><span>Dolci</span></button>
     <button role="tab" data-tab="plan"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg><span>Piano</span></button>
   </nav>
 
@@ -167,6 +169,19 @@
       </div>
     </section>
 
+    <!-- DOLCI -->
+    <section id="tab-sweets" class="panel">
+      <div class="kb-head"><h2 class="h-icon">Ricette di dolci</h2></div>
+      <div class="toolbar">
+        <button class="primary" id="sweet-new">＋ Nuova ricetta</button>
+        <label class="ghost file-btn"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg> Importa da Excel<input type="file" id="sweet-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+        <button class="ghost" id="sweet-restore" hidden>Ripristina ricette eliminate</button>
+      </div>
+      <p class="meta">Apri una ricetta e scegli per quante persone farla, oppure moltiplica o dividi le dosi.</p>
+      <div class="status" id="sweet-status" hidden></div>
+      <div id="sweet-list" class="meal-list"></div>
+    </section>
+
     <!-- PIANO -->
     <section id="tab-plan" class="panel">
       <div class="kb-card upload">
@@ -187,6 +202,12 @@
 
     <footer class="foot" id="foot"></footer>
   </main>
+
+  <!-- ricetta di un dolce -->
+  <dialog id="sweet-dlg" class="meal-dlg">
+    <form method="dialog" class="dlg-x" id="sweet-x"><button class="icon-btn" aria-label="Chiudi">✕</button></form>
+    <div id="sweet-body"></div>
+  </dialog>
 
   <!-- dettaglio pasto -->
   <dialog id="meal-dlg" class="meal-dlg">
@@ -247,7 +268,7 @@
       <label class="check"><input type="checkbox" id="set-notify"> Notifiche dall'app</label>
       <p class="hint" id="set-notify-hint">L'avviso viene aggiunto agli eventi esportati nel calendario (.ics): è il modo più affidabile, funziona anche ad app chiusa. Le notifiche dall'app arrivano solo mentre KitchenBort è aperta o in background; su iPhone servono l'app aggiunta alla schermata Home e iOS 16.4 o successivo.</p>
       <h4>Sincronizza tra dispositivi</h4>
-      <p class="hint">Piano, menu, spesa, dispensa, diario e preferenze sugli altri tuoi dispositivi (telefono, tablet, computer). I dati vengono cifrati sul dispositivo con una chiave che solo tu conosci: il server non può leggerli.</p>
+      <p class="hint">Piano, menu, spesa, dispensa, diario, ricette di dolci e preferenze sugli altri tuoi dispositivi (telefono, tablet, computer). I dati vengono cifrati sul dispositivo con una chiave che solo tu conosci: il server non può leggerli.</p>
       <p class="meta" id="sync-status">Non attiva.</p>
       <div class="sync-key" id="sync-keybox" hidden><code id="sync-key"></code> <button type="button" class="linkbtn" id="sync-copy">Copia</button></div>
       <div class="sec-row" id="sync-off">

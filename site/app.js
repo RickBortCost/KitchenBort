@@ -3,10 +3,11 @@ import * as Chef from "./chef.js";
 import { nutrients, groupCat } from "./foods.js";
 import { SLOTS, parseItem } from "./pdfplan.js";
 import * as Diary from "./diary.js";
+import { initSweets } from "./sweets-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.12.0";
+export const VERSION = "1.13.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -25,7 +26,7 @@ const ss = {
 };
 
 // stato della sincronizzazione (dichiarato qui: ls.set lo usa per segnare le modifiche)
-const SYNC_KEYS = ["plan", "weeks", "shop", "pantry", "diary", "settings", "key"];
+const SYNC_KEYS = ["plan", "weeks", "shop", "pantry", "diary", "sweets", "settings", "key"];
 const raw = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} } };
 const syncMeta = () => { try { return JSON.parse(raw.get("kb.syncmeta") ?? "{}"); } catch { return {}; } };
 let syncTimer = null, syncBusy = false, syncCreds = null, Sync = null, sharePullAt = 0;
@@ -36,6 +37,7 @@ const state = {
   shop: ls.get("shop", {}),
   pantry: ls.get("pantry", {}),
   diary: ls.get("diary", {}),
+  sweets: ls.get("sweets", {}),
   monday: mondayOf(),
 };
 const settings = () => {
@@ -762,23 +764,23 @@ $("#set-form").addEventListener("submit", (ev) => {
   render();
 });
 $("#set-export").onclick = () => download(`kitchenbort-backup-${isoDate(new Date())}.json`,
-  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, pantry: state.pantry, diary: state.diary, settings: ls.get("settings", {}) }, null, 1), "application/json");
+  JSON.stringify({ app: "KitchenBort", version: VERSION, plan: state.plan, weeks: state.weeks, shop: state.shop, pantry: state.pantry, diary: state.diary, sweets: state.sweets, settings: ls.get("settings", {}) }, null, 1), "application/json");
 $("#set-import").onchange = async (ev) => {
   const f = ev.target.files?.[0]; ev.target.value = ""; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
     if (j.app !== "KitchenBort") throw new Error("file non valido");
-    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {}; state.pantry = j.pantry ?? {}; state.diary = j.diary ?? {};
-    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); ls.set("pantry", state.pantry); ls.set("diary", state.diary); if (j.settings) ls.set("settings", j.settings);
+    state.plan = j.plan ?? null; state.weeks = j.weeks ?? {}; state.shop = j.shop ?? {}; state.pantry = j.pantry ?? {}; state.diary = j.diary ?? {}; state.sweets = j.sweets ?? {};
+    ls.set("plan", state.plan); ls.set("weeks", state.weeks); ls.set("shop", state.shop); ls.set("pantry", state.pantry); ls.set("diary", state.diary); ls.set("sweets", state.sweets); if (j.settings) ls.set("settings", j.settings);
     $("#set-dlg").close(); render(); alert("Backup importato.");
   } catch (e) { alert(`Impossibile importare: ${e.message}`); }
 };
 $("#set-wipe").onclick = () => {
-  if (!confirm("Eliminare piano, menu, liste, impostazioni e chiave API da questo dispositivo?")) return;
+  if (!confirm("Eliminare piano, menu, liste, diario, ricette di dolci, impostazioni e chiave API da questo dispositivo?")) return;
   raw.set("kb.synckey", null); raw.set("kb.syncmeta", null); raw.set("kb.synclast", null);
-  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "settings", "key"]) ls.set(k, null, true);
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "sweets", "sweetview", "settings", "key"]) ls.set(k, null, true);
   ss.set("key", null);
-  Object.assign(state, { plan: null, weeks: {}, shop: {}, pantry: {}, diary: {} });
+  Object.assign(state, { plan: null, weeks: {}, shop: {}, pantry: {}, diary: {}, sweets: {} });
   $("#set-dlg").close(); render();
 };
 
@@ -817,7 +819,7 @@ function onLocalChange(k) {
 }
 function localDoc() {
   const m = syncMeta(), doc = {};
-  for (const k of ["plan", "weeks", "shop", "pantry", "diary"]) doc[k] = { t: m[k] ?? 0, v: ls.get(k) };
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "sweets"]) doc[k] = { t: m[k] ?? 0, v: ls.get(k) };
   const { notify, ...shared } = ls.get("settings", {}) ?? {}; // le notifiche restano per dispositivo
   doc.settings = { t: m.settings ?? 0, v: shared };
   if (raw.get("kb.syncapi") === "1") doc.secret = { t: m.key ?? 0, v: ls.get("key") || ss.get("key") || null };
@@ -825,14 +827,14 @@ function localDoc() {
 }
 function applyDoc(doc, local) {
   const m = syncMeta();
-  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "settings"]) {
+  for (const k of ["plan", "weeks", "shop", "pantry", "diary", "sweets", "settings"]) {
     const d = doc[k]; if (!d || JSON.stringify(d) === JSON.stringify(local[k])) continue;
     const v = k === "settings" ? { ...(d.v ?? {}), notify: !!ls.get("settings", {})?.notify } : d.v;
     ls.set(k, v, true); m[k] = d.t;
   }
   if (doc.secret && raw.get("kb.syncapi") === "1" && doc.secret.t > (m.key ?? 0) && doc.secret.v) { ls.set("key", doc.secret.v, true); m.key = doc.secret.t; }
   raw.set("kb.syncmeta", JSON.stringify(m));
-  Object.assign(state, { plan: ls.get("plan"), weeks: ls.get("weeks", {}), shop: ls.get("shop", {}), pantry: ls.get("pantry", {}), diary: ls.get("diary", {}) });
+  Object.assign(state, { plan: ls.get("plan"), weeks: ls.get("weeks", {}), shop: ls.get("shop", {}), pantry: ls.get("pantry", {}), diary: ls.get("diary", {}), sweets: ls.get("sweets", {}) });
   render();
 }
 function syncStatus(text, err) {
@@ -944,6 +946,10 @@ $("#sh-close").onclick = () => {
   document.body.classList.remove("shared-mode"); $("#shared").hidden = true; render();
 };
 
+// ---------------------------------------------------------------- DOLCI
+const sweets = initSweets({ $, esc, get: () => state.sweets ?? {}, set: (v) => { state.sweets = v; ls.set("sweets", v); },
+  views: { get: () => ls.get("sweetview", {}), set: (v) => ls.set("sweetview", v) }, status: (html, kind) => setStatus($("#sweet-status"), html, kind) });
+
 // ---------------------------------------------------------------- avvio
 function render() {
   // la lista della spesa segnala se il menu è cambiato dopo la sua creazione
@@ -955,6 +961,7 @@ function render() {
   if (tab === "shop") renderShop();
   if (tab === "plan") renderPlan();
   if (tab === "diary") renderDiary();
+  if (tab === "sweets") sweets.render();
 }
 applyTheme(localStorage.getItem("kb.theme") || "auto");
 $("#foot").innerHTML = `KitchenBort v${VERSION} · i dati restano in questo browser · <a href="https://github.com/RickBortCost/KitchenBort" target="_blank" rel="noopener noreferrer">codice</a><br>Le indicazioni del tuo dietista prevalgono sempre sui suggerimenti dell'app.`;

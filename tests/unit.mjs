@@ -8,6 +8,8 @@ import { findFood, nutrients, FOODS, GROUPS } from "../site/foods.js";
 import * as Diary from "../site/diary.js";
 import * as Sync from "../site/sync.js";
 import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
+import { readFile } from "node:fs/promises";
+import * as Sweets from "../site/sweets.js";
 import { TIPS, tipOfDay } from "../site/tips.js";
 import { parseFeed, pick } from "../scripts/fetch-news.mjs";
 import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
@@ -310,8 +312,57 @@ t("notizie: solo fonti ammesse e temi di nutrizione", () => {
   assert.equal(pick([{ ...r[0], date: "2020-01-01T00:00:00Z" }]).length, 0, "notizie troppo vecchie escluse");
 });
 
+t("dolci: dosi per persone, pezzi, moltiplica e dividi", () => {
+  const r = Sweets.BASE.find((x) => x.name === "Cantucci");
+  assert.equal(Sweets.BASE.length, 6);
+  assert.equal(Sweets.basePeople(r), 30);
+  const f = (v) => Sweets.factorOf(r, v);
+  assert.equal(f({}), 1);
+  assert.equal(f({ mode: "people", people: 15 }), 0.5);
+  assert.equal(f({ mode: "people", people: 15, per: 8 }), 1);
+  assert.equal(f({ mode: "pieces", pieces: 240 }), 2);
+  assert.equal(f({ mode: "mult", op: "x", n: 1.5 }), 1.5);
+  assert.equal(f({ mode: "mult", op: "/", n: 4 }), 0.25);
+  assert.equal(f({ mode: "mult", op: "/", n: 0 }), 1);
+  const cake = { ...r, yield: 8, yieldUnit: "persone", per: 1 };
+  assert.equal(Sweets.factorOf(cake, { mode: "people", people: 4 }), 0.5);
+  const half = Object.fromEntries(Sweets.scale(r, 0.5).map((i) => [i.food, i]));
+  assert.equal(Sweets.qtyText(half.Zucchero), "225 g");
+  assert.equal(Sweets.qtyText(half.Uova), "1½");
+  assert.equal(Sweets.eggHint(half.Uova), "≈ 75 g di uovo sbattuto");
+  assert.equal(Sweets.qtyText(half.Sale), "q.b.");
+  assert.equal(Sweets.qtyText(half.Liquore), "1½ cucchiai");
+  assert.equal(r.ingredients[0].qty, 450, "la ricetta base non deve cambiare");
+  assert.equal(Sweets.qtyText({ qty: 0.25, unit: "cucchiaino" }), "¼ cucchiaino");
+});
+
+t("dolci: ricette salvate, eliminate e unione tra dispositivi", () => {
+  const id = Sweets.BASE[0].id;
+  assert.equal(Sweets.allRecipes({}).length, 6);
+  assert.equal(Sweets.allRecipes({ [id]: { id, deleted: true, t: 1 } }).length, 5);
+  assert.ok(Sweets.allRecipes({ [id]: { ...Sweets.BASE[0], name: "Cantucci di casa", t: 1 } }).some((r) => r.name === "Cantucci di casa"));
+  const m = Sync.merge({ sweets: { t: 5, v: { a: { id: "a", name: "A", t: 5 }, b: { id: "b", name: "vecchia", t: 1 } } } }, { sweets: { t: 4, v: { b: { id: "b", name: "nuova", t: 4 } } } });
+  assert.deepEqual([m.doc.sweets.v.a.name, m.doc.sweets.v.b.name], ["A", "nuova"]);
+});
+
+t("dolci: elenco di ingredienti incollato", () => {
+  assert.deepEqual(Sweets.parseText("Farina 300 g\n- 2 uova\n\n1/2 cucchiaino di sale\nVaniglia q.b.").map((i) => [i.food, i.qty, i.unit]),
+    [["Farina", 300, "g"], ["Uova", 2, "pz"], ["Sale", 0.5, "cucchiaino"], ["Vaniglia", null, ""]]);
+});
+
 // test asincroni (crittografia)
 const ta = async (name, fn) => { await fn(); n++; console.log(`✓ ${name}`); };
+await ta("dolci: importazione da Excel, formule comprese", async () => {
+  const buf = await readFile(new URL("./dolci.xlsx", import.meta.url));
+  const { recipes } = await Sweets.importXlsx(buf);
+  assert.deepEqual(recipes.map((r) => [r.name, r.yield]), [["Torta di prova", 24], ["Muffin", 40]]);
+  assert.deepEqual(recipes[0].ingredients.map((i) => [i.food, i.qty, i.unit]), [["Farina", 450, "g"], ["Uova", 3, "pz"], ["Sale", null, ""], ["Miele", 2, "cucchiaio"]]);
+  assert.deepEqual(recipes[0].baking, [{ temp: "180", time: "35" }]);
+  assert.deepEqual(recipes[1].baking, [{ temp: "200", time: "18/20" }]);
+  assert.equal(recipes[1].ingredients[1].unit, "ml");
+  assert.deepEqual(await Sweets.importXlsx(buf, recipes), { recipes: [], skipped: 2 });
+  await assert.rejects(Sweets.importXlsx(new TextEncoder().encode("non è un excel, solo testo qualunque").buffer), /xlsx/);
+});
 await ta("sincronizzazione: chiave, cifratura compressa, unione dato per dato", async () => {
   const k = Sync.newKey();
   assert.ok(Sync.validKey(k) && /^[A-Z2-9]{5}(-[A-Z2-9]{5}){4}$/.test(k));

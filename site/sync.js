@@ -3,10 +3,10 @@
 //   Dalla chiave si derivano l'identificativo sul server (SHA-256) e la chiave di cifratura (PBKDF2 → AES-256-GCM):
 //   il server riceve solo dati compressi e cifrati e non può leggerli.
 // - Server: lo stesso contenitore cifrato usato da BortEconomy (Cloudflare, /api/sync/<id>, massimo 512 KB).
-// - Unione: diario giorno per giorno, menu settimana per settimana, il resto per sezione; vince la modifica più recente.
+// - Unione: diario giorno per giorno, menu settimana per settimana, dolci ricetta per ricetta, il resto per sezione; vince la modifica più recente.
 
 export const SYNC_URL = "https://borteconomy.pages.dev/api/sync/";
-export const SECTIONS = ["plan", "weeks", "shop", "pantry", "diary", "settings"];
+export const SECTIONS = ["plan", "weeks", "shop", "pantry", "diary", "sweets", "settings"];
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -54,7 +54,7 @@ export function merge(local, remote) {
   for (const k of new Set([...Object.keys(local ?? {}), ...Object.keys(remote ?? {})])) {
     const L = local?.[k], R = remote?.[k];
     if (!L || !R) { out[k] = L ?? R; continue; }
-    if ((k === "weeks" || k === "diary") && L.v && R.v) {
+    if ((k === "weeks" || k === "diary" || k === "sweets") && L.v && R.v) {
       const v = {};
       for (const sub of new Set([...Object.keys(L.v), ...Object.keys(R.v)])) {
         const a = L.v[sub], b = R.v[sub];
