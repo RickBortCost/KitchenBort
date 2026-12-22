@@ -4,10 +4,11 @@ import { nutrients, groupCat } from "./foods.js";
 import { SLOTS, parseItem } from "./pdfplan.js";
 import * as Diary from "./diary.js";
 import { initSweets } from "./sweets-ui.js";
+import * as Cook from "./cook.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.15.0";
+export const VERSION = "1.16.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -410,14 +411,16 @@ function openMeal(date, i) {
   const p = state.plan;
   const body = $("#meal-body");
   const gUrl = gcalUrl(p, date, m);
+  const done = new Set(), tileItems = (m.items ?? []).map((x) => ({ food: x.food, qty: prettyQty(x.qty, x.unit) }));
   body.innerHTML = `
     <p class="meta">${esc(dayName(date))} · ${esc(slotLabel(p, m.slot))} · ${esc(slotTime(p, m.slot))}</p>
-    <h3 class="meal-h">${esc(m.title)}</h3>
+    <div class="rc-hero"><i class="pic huge" aria-hidden="true">${Cook.dishIcon(m.title)}</i><h3 class="meal-h">${esc(m.title)}</h3></div>
     ${statusBar(date, m.slot)}
     ${m.variant ? `<p class="hint">Variante${m.why ? `: ${esc(m.why)}` : ""}${safeUrl(m.source_url) ? ` · <a href="${esc(safeUrl(m.source_url))}" target="_blank" rel="noopener noreferrer">${esc(m.source_title || "fonte")}</a>` : ""}</p>` : ""}
-    <h4>Ingredienti e dosi${settings().people > 1 ? ` <small class="meta">(per persona)</small>` : ""}</h4>
-    <ul class="ing">${(m.items ?? []).map((x) => `<li><span>${fgDot(x.food)}${esc(x.food)}</span><b>${esc(prettyQty(x.qty, x.unit))}</b></li>`).join("")}</ul>
-    ${m.recipe?.length ? `<h4>Preparazione${m.prep_min ? ` · ${esc(m.prep_min)} min` : ""}</h4><ol class="steps">${m.recipe.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}
+    ${m.recipe?.length ? Cook.tabsHtml : ""}
+    <section data-pane="ing">${settings().people > 1 ? `<p class="meta">Dosi per persona</p>` : ""}<ul class="ing tiles" id="mv-ing">${Cook.tiles(tileItems, esc, done)}</ul></section>
+    ${m.recipe?.length ? `<section data-pane="steps" hidden>${m.prep_min ? `<p class="meta">Tempo totale: ${esc(m.prep_min)} min</p>` : ""}${Cook.stepList(m.recipe, esc)}</section>
+    <button type="button" class="primary wide" id="mv-cook">Cucina passo passo</button>` : ""}
     ${m.tips ? `<p class="kb-tip">💡 ${esc(m.tips)}</p>` : ""}
     ${nutriHtml(m.items)}
     ${m.variant || m.original ? deltaHtml(kcalDelta(m.items, (m.original ?? planMeal(date, m.slot))?.items)) : ""}
@@ -431,6 +434,10 @@ function openMeal(date, i) {
     <div id="mv-list"></div>`;
   const dlg = $("#meal-dlg");
   if (!dlg.open) dlg.showModal();
+  Cook.wireTiles($("#mv-ing"), done); Cook.wireTabs(body);
+  const cook = (at) => Cook.guide({ title: m.title, note: settings().people > 1 ? "Dosi per persona." : "", items: tileItems, steps: m.recipe }, { esc, at, done });
+  $("#mv-cook")?.addEventListener("click", () => cook(0));
+  body.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => cook(Number(b.dataset.go)));
   $("#mv-reset")?.addEventListener("click", () => { day.meals[i] = m.original; w.changedAt = new Date().toISOString(); saveWeeks(); render(); openMeal(date, i); });
   const KIND = { preparazione: "stessi alimenti", piano: "dal tuo piano", equivalenza: "equivalenza del piano", calcolata: "equivalente calcolato" };
   const refItems = (m.original ?? planMeal(date, m.slot) ?? m).items;

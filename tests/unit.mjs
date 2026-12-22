@@ -10,6 +10,7 @@ import * as Sync from "../site/sync.js";
 import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
 import { readFile } from "node:fs/promises";
 import * as Sweets from "../site/sweets.js";
+import * as Cook from "../site/cook.js";
 import { isCookbook, parseCookbook } from "../site/cookbook.js";
 import { TIPS, tipOfDay } from "../site/tips.js";
 import { parseFeed, pick } from "../scripts/fetch-news.mjs";
@@ -371,6 +372,26 @@ t("ricettario: tabelle dei pesi, nomi su due righe, elenchi, autori, capitoli se
   assert.deepEqual(Sweets.search([a, b], "miele prova").map((r) => r.name), ["Prova molto lunga"]);
   const m = Sync.merge({ book: { t: 5, v: { recipes: [a] } } }, { book: { t: 9, v: null } });
   assert.equal(m.doc.book.v, null);
+});
+
+t("cucina guidata: tempi, temperature, ingredienti del passaggio, cotture, immagini", () => {
+  const T = (s) => { const i = Cook.stepInfo(s); return [i.temps.join(), i.times.map((x) => `${x.label}=${x.sec}`).join()]; };
+  assert.deepEqual(T("Pastorizzare a 85°C per 2 minuti"), ["85°", "2 min=120"]);
+  assert.deepEqual(T("in frigorifero da 6 a 12 ore"), ["", "6–12 h=21600"]);
+  assert.deepEqual(T("a 45–50 °C per un paio di minuti"), ["45–50°", "2 min=120"]);
+  assert.deepEqual(T("ca. 2 min e 30 sec a -6/-8°C"), ["−6 / −8°", "2 min 30 sec=150"]);
+  assert.deepEqual(T("frullare per 1 secondo, poi un minuto"), ["", "1 sec=1,1 min=60"]);
+  assert.deepEqual(T("Riposa mezz'ora"), ["", "30 min=1800"]);
+  assert.deepEqual(T("Aggiungi 2 uova e 100 g di zucchero"), ["", ""]);
+  const items = ["Latte Intero", "Latte in Polvere Magro", "Saccarosio", "Neutro", "Pasta di pistacchio", "Uova"].map((food) => ({ food }));
+  const M = (s) => Cook.mentioned(s, items).map((k) => items[k].food).join("|");
+  assert.equal(M("Unire le polveri"), "Latte in Polvere Magro|Saccarosio|Neutro");
+  assert.equal(M("Scaldare il latte"), "Latte Intero");
+  assert.equal(M("Unire tutti gli ingredienti tranne la pasta di pistacchio e frullare"), "Latte Intero|Latte in Polvere Magro|Saccarosio|Neutro|Uova");
+  assert.equal(M("Aggiungere un uovo"), "Uova"); assert.equal(M("Mantecare in gelatiera"), "");
+  assert.deepEqual(Cook.withBaking([], [{ temp: "180", time: "12" }]), ["Cuocere in forno a 180°C per 12 minuti"]);
+  assert.equal(Cook.withBaking(["Cuocere in forno a 160°C"], [{ temp: "160", time: "10" }]).length, 1);
+  assert.deepEqual([Cook.foodIcon("Latte in polvere"), Cook.foodIcon("Uova"), Cook.foodIcon("Xyz"), Cook.dishIcon("Lasagne radicchio e provola")], ["🥛", "🥚", "", "🍝"]);
 });
 
 t("menù: piatti collegati, dosi senza numero di persone, somma degli ingredienti", () => {

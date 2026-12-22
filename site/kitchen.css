@@ -239,3 +239,81 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 .idx-l { display: block; padding: 10px 8px 2px; color: var(--accent); font-size: 13px; }
 .idx-row { display: block; width: 100%; padding: 10px 8px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .idx-row small { display: block; color: var(--muted); }
+
+/* ---- ricette: immagini, riquadri degli ingredienti, passaggi */
+.pic { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 14px; background: var(--chip); font-size: 26px; line-height: 1; font-style: normal; }
+.pic.small { width: 34px; height: 34px; border-radius: 10px; font-size: 18px; }
+.pic.huge { width: 76px; height: 76px; border-radius: 22px; font-size: 42px; }
+.pic.letter { color: var(--accent); font-weight: 700; }
+.sweet { grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; }
+.sweet > .pic { grid-row: 1 / span 3; }
+.sweet > span { grid-column: 2; }
+.sweet .meal-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.idx-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 10px; align-items: center; }
+.idx-row small { grid-column: 2; }
+.rc-hero { display: flex; align-items: center; gap: 14px; margin: 2px 44px 12px 0; }
+.rc-hero .meal-h { margin: 0; font-size: 21px; line-height: 1.2; overflow-wrap: anywhere; }
+.rc-hero .meta { margin: 4px 0 0; }
+.facts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; }
+.facts li { display: grid; gap: 2px; padding: 10px 3px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; }
+.facts b { font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.facts small { color: var(--muted); font-size: 12px; }
+.rc-tabs { display: flex; margin: 14px 0 10px; }
+.rc-tabs button { flex: 1; padding: 10px 8px; font-size: 15px; }
+.ing.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.ing.tiles li { display: block; padding: 0; border: 0; }
+.tile button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; height: 100%; padding: 14px 8px 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; text-align: center; cursor: pointer; }
+.tile .pic { width: 60px; height: 60px; border-radius: 50%; font-size: 32px; margin-bottom: 4px; }
+.tile b { font-size: 19px; }
+.tile span { font-size: 14px; line-height: 1.25; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.tile small { font-size: 12px; margin-top: 2px; }
+.tile button[aria-pressed="true"] { border-color: var(--up); background: var(--up-bg); }
+.tile button[aria-pressed="true"]::after { content: "✓"; position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--up); color: var(--card); font-weight: 800; font-size: 14px; }
+.tile button:focus-visible, .steps.big button:focus-visible, .dial:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.steps.big { list-style: none; counter-reset: st; padding: 0; gap: 10px; }
+.steps.big li { counter-increment: st; }
+.steps.big button { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 6px 12px; width: 100%; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font: inherit; line-height: 1.45; text-align: left; cursor: pointer; }
+.steps.big button::before { content: counter(st); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--chip); color: var(--accent); font-weight: 750; }
+.steps.big button > span:first-child { align-self: center; overflow-wrap: anywhere; }
+.st-info { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+.st-info span { padding: 3px 9px; border-radius: 999px; background: var(--chip); font-size: 13px; font-weight: 600; }
+.primary.wide { display: block; width: 100%; margin: 14px 0; padding: 14px; font-size: 16px; border-radius: 14px; }
+.rc-cook { position: sticky; bottom: -16px; margin: 6px -18px -16px; padding: 10px 18px 16px; background: linear-gradient(to top, var(--card) 78%, transparent); }
+.rc-cook .primary { width: 100%; padding: 14px; font-size: 16px; border-radius: 14px; }
+
+/* ---- cucina guidata a tutto schermo */
+.cook { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--bg); }
+.cook[open] { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+.cook > * { width: min(760px, 100%); box-sizing: border-box; margin: 0 auto; padding-left: 18px; padding-right: 18px; }
+.ck-top { display: flex; align-items: center; gap: 12px; padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: 10px; }
+.ck-top > div { min-width: 0; flex: 1; display: grid; }
+.ck-top small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-top b { font-size: 17px; }
+.ck-bar { display: flex; gap: 4px; }
+.ck-bar i { flex: 1; height: 5px; border-radius: 3px; background: var(--line); }
+.ck-bar i.on { background: var(--accent); }
+.ck-running { display: flex; flex-wrap: wrap; gap: 8px; }
+.ck-running:not(:empty) { padding-top: 12px; }
+.ck-running button { border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ck-running .over { background: var(--down-bg); border-color: var(--down); }
+.ck-main { overflow-y: auto; padding-top: 18px; padding-bottom: 18px; outline: none; }
+.ck-main h2 { margin: 0 0 4px; font-size: 24px; }
+.ck-main h4 { margin: 22px 0 8px; }
+.ck-step { margin: 6px 0 0; font-size: clamp(21px, 5.6vw, 30px); line-height: 1.4; font-weight: 550; overflow-wrap: anywhere; }
+.ck-dials { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin: 26px 0 4px; }
+.dial { --p: 360deg; display: grid; place-items: center; width: 148px; height: 148px; padding: 0; border: 0; border-radius: 50%; color: var(--text); font: inherit; cursor: pointer; background: conic-gradient(var(--accent) var(--p), var(--line) 0); }
+.dial > span { display: grid; place-content: center; justify-items: center; gap: 2px; width: 128px; height: 128px; border-radius: 50%; background: var(--card); text-align: center; }
+.dial b { font-size: 25px; font-variant-numeric: tabular-nums; }
+.dial small { max-width: 96px; color: var(--muted); font-size: 12.5px; line-height: 1.2; }
+.dial.still { cursor: default; background: var(--line); }
+.dial.heat { background: var(--star); }
+.dial.over { background: var(--down); }
+.dial.over b { color: var(--down); }
+.ck-used { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ck-used li { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.ck-used span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ck-used b { font-size: 17px; white-space: nowrap; }
+.ck-end { display: grid; place-items: center; gap: 8px; min-height: 60%; text-align: center; }
+.ck-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; padding-top: 12px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+.ck-nav button { display: grid; place-items: center; text-align: center; padding: 16px; font-size: 17px; border-radius: 16px; margin: 0; }
+.ck-nav button:disabled { opacity: .4; cursor: default; }
