@@ -11,6 +11,7 @@ import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
 import { readFile } from "node:fs/promises";
 import * as Sweets from "../site/sweets.js";
 import * as Cook from "../site/cook.js";
+import * as Bimby from "../site/bimby.js";
 import { isCookbook, parseCookbook } from "../site/cookbook.js";
 import { TIPS, tipOfDay } from "../site/tips.js";
 import { parseFeed, pick } from "../scripts/fetch-news.mjs";
@@ -453,6 +454,42 @@ await ta("sincronizzazione: chiave, cifratura compressa, unione dato per dato", 
   assert.equal(m.doc.weeks.v.w2.changedAt, "2026-11-10");
   assert.ok(m.doc.pantry && m.pull && m.push);
   assert.deepEqual([Sync.merge(m.doc, m.doc).pull, Sync.merge(m.doc, m.doc).push], [false, false]);
+});
+
+t("Bimby: passaggi tradotti, ingredienti al momento giusto, limiti dell'apparecchio, correzioni", () => {
+  const I = (l) => l.map(([food, qty, unit]) => ({ food, qty, unit, text: qty == null ? "q.b." : `${qty} ${unit}` }));
+  const base = [["Latte intero", 600, "g"], ["Panna", 100, "g"], ["Saccarosio", 120, "g"], ["Neutro", 4, "g"], ["Nocciole tostate", 80, "g"]];
+  const steps = ["Unire le polveri (zuccheri, neutro)", "Scaldare il latte e aggiungere la panna a ca. 40°C", "Aggiungere le polveri quando arrivano a ca. 45°C", "Senza smettere di mescolare, pastorizzare a 85°C per 2 minuti", "Far maturare in frigorifero 6 ore", "Aggiungere le nocciole e frullare bene", "Mantecare in gelatiera"];
+  const items = (k) => I(base.map(([f, q, u]) => [f, q * k, u])), p = Bimby.plan({ items: items(1), steps });
+  const on = p.cards.filter((c) => c.set);
+  assert.deepEqual(on.map((c) => c.how), ["polveri", "scalda", "unisci", "scalda", "unisci", "mantieni", "frulla"]);
+  assert.deepEqual(on.map((c) => c.add.map((a) => a.food).join("+")), ["Saccarosio+Neutro", "Latte intero", "Panna", "", "Polveri già mescolate", "", "Composto preparato prima+Nocciole tostate"]);
+  assert.deepEqual([on[1].set.temp, on[3].set.temp, on[5].set.temp, on[6].set.temp ?? null], [40, 45, 85, null]);
+  assert.ok(on[5].set.time > 120 && on[5].est.includes("time") && !on[5].est.includes("temp"));
+  assert.deepEqual(p.cards.filter((c) => c.where === "fuori").length, 2); assert.deepEqual(p.warn, []);
+  // limiti: mai lame veloci con il calore, farfalla fino a 4, temperature impostabili
+  assert.deepEqual(Bimby.clamp({ time: 60, temp: 83, speed: 9 }), { time: 60, temp: 85, speed: 6 });
+  assert.equal(Bimby.clamp({ time: 60, speed: 7, acc: "Farfalla" }).speed, 4);
+  assert.equal(Bimby.clamp({ time: 60, temp: 180, speed: 1 }).temp, 120);
+  assert.equal(Bimby.setText({ time: 90, temp: 100, speed: "Soft", reverse: true }), "1 min 30 sec/100°C/antiorario/vel. Soft");
+  // oltre la capienza: tutto ripetuto, dosi divise
+  const big = Bimby.plan({ items: items(4), split: (k) => items(4 / k), steps });
+  assert.equal(big.batches, 2); assert.match(big.warn[0], /2 volte/); assert.equal(big.cards.find((c) => c.how === "scalda").add[0].qty, "1200 g");
+  // correzione dell'utente, legata al testo del passaggio e sempre entro i limiti
+  const key = on[5].key, fx = Bimby.plan({ items: items(1), steps }, { [key]: { time: 600, temp: 90, speed: 8, reverse: true } }).cards.find((c) => c.key === key);
+  assert.ok(fx.fixed && !fx.est.length); assert.deepEqual([fx.set.time, fx.set.temp, fx.set.speed, fx.set.reverse], [600, 90, 6, true]);
+  assert.equal(new Set(p.cards.map((c) => c.key)).size, p.cards.length);
+  // forno e gelatiera restano fuori; ciò che manca si segnala
+  const q = Bimby.plan({ items: I([["Farina", 200, "g"], ["Miele", 30, "g"]]), steps: ["Impastare la farina", "Cuocere in forno a 180°C per 20 minuti"] });
+  assert.deepEqual(q.cards.map((c) => c.where), ["bimby", "fuori"]); assert.match(q.warn[0], /Miele 30 g/);
+  // senza preparazione: impasto di farina e burro come suggerimento, il resto resta vuoto
+  const d = Bimby.plan({ items: I([["Farina", 750, "g"], ["Burro", 400, "g"], ["Mandorle", 60, "g"]]), steps: [], baking: [{ temp: "180", time: "12" }] });
+  assert.ok(d.suggested && d.cards[0].add[0].qty === "375 g" && d.cards[1].set.reverse && /180/.test(d.cards.at(-1).text));
+  assert.ok(Bimby.plan({ items: I([["Salame", 1, "pz"]]), steps: [], baking: [] }).empty);
+  // pasto: verdure tagliate che entrano in cottura, pezzi mescolati in antiorario
+  const m = Bimby.plan({ items: I([["Zucchine", 200, "g"], ["Ceci", 150, "g"]]), steps: ["Lava e taglia zucchine; cuoci in padella con un mestolo d'acqua.", "Aggiungi ceci e scalda 5 minuti."] });
+  assert.ok(m.cards.find((c) => c.how === "cuoci").add[0].food === "Zucchine" && m.cards.filter((c) => c.set).every((c) => c.set.reverse));
+  assert.match(Bimby.shareText("Prova", "Dosi: 1", items(1), p), /1\. Unire le polveri[\s\S]*Fuori dal Bimby: Mantecare/);
 });
 
 t("lista condivisa: link, unione di spunte e articoli aggiunti", () => {

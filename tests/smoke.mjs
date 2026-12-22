@@ -320,6 +320,9 @@ await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi
   await page.click("#mv-cook"); await page.click("[data-next]");
   assert((await page.textContent(".ck-top b")).startsWith("Passaggio 1 di"), "cucina guidata del pasto");
   await page.click("[data-close]");
+  await page.click("#mv-tm");
+  assert(await page.$$eval("#tm-dlg .tm-card", (l) => l.length) > 0, "Bimby: passaggi del pasto assenti");
+  await page.click("#tm-dlg [data-close]");
   await page.click("#mv-sim");
   await page.waitForSelector("#mv-list .variant");
   const n = await page.$$eval("#mv-list .variant", (l) => l.length);
@@ -645,6 +648,38 @@ await test("gelati: ricettario in PDF, indice per categoria, ricerca, dosi a pes
   assert(await page.isHidden("#sweet-book") && await page.$$eval(".idx", (l) => l.length) === 1, "resta la ricetta personalizzata");
 });
 
+await test("Bimby: esportazione con le dosi scelte, correzione salvata, copia, stampa, pasti e biscotti", async () => {
+  await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="dolce"]');
+  await page.click("#sweet-new"); await page.fill("#se-name", "Crema Bimby"); await page.fill("#se-yield", "4"); await page.selectOption("#se-unit", "persone");
+  await page.click("#se-paste"); await page.fill("#se-text", "Latte 300 g\nZucchero 100 g\nFarina 30 g"); await page.click("#se-pasteok");
+  await page.fill("#se-steps", "Scaldare il latte a 40°C\nAggiungere zucchero e farina\nCuocere a 90°C per 7 minuti\nVersare nelle coppette e servire");
+  await page.click("#sw-form [type=submit]"); await page.click('[data-q="2"]'); await page.click("#sw-tm");
+  assert((await page.textContent("#tm-dlg .tm-card:nth-child(1)")).includes("600 g") && await page.$$eval("#tm-dlg .tm-card.bimby", (l) => l.length) === 3, "dosi o passaggi del Bimby");
+  assert((await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).replace(/\s+/g, " ").includes("7 min") && (await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).includes("90 °C"), "tempo e temperatura della ricetta");
+  await page.waitForTimeout(300); await shot("bimby");
+  await page.click("#tm-dlg .tm-card:nth-child(3) [data-edit]");
+  await page.fill(".tm-edit [name=m]", "9"); await page.selectOption(".tm-edit [name=speed]", "9"); await page.check(".tm-edit [name=rev]"); await shot("bimby-modifica");
+  await page.click(".tm-edit .primary");
+  const set3 = await page.textContent("#tm-dlg .tm-card:nth-child(3)");
+  assert(set3.includes("9 min") && set3.includes("Antiorario") && set3.includes("Corretto da te") && set3.includes("Velocità6"), `correzione o limite di velocità: ${set3}`);
+  await page.click("#tm-dlg [data-done]"); assert(await page.getAttribute("#tm-dlg [data-done]", "aria-pressed") === "true", "passaggio non segnato");
+  // stampa: scheda presente mentre si stampa e poi rimossa
+  const printed = await page.evaluate(() => { let t = ""; window.print = () => { t = document.querySelector("#tm-print").textContent; window.dispatchEvent(new Event("afterprint")); }; document.querySelector("[data-print]").click(); return [t, !!document.querySelector("#tm-print")]; });
+  assert(printed[0].includes("Crema Bimby") && printed[0].includes("9 min") && !printed[1], "scheda di stampa");
+  const shared = await page.evaluate(async () => { let t = ""; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { t = d.text; } }); document.querySelector("[data-share]").click(); await new Promise((r) => setTimeout(r, 50)); delete navigator.share; return t; });
+  assert(shared.includes("9 min/90°C/antiorario/vel. 6") && shared.includes("Fuori dal Bimby: Versare"), `testo condiviso: ${shared}`);
+  await page.click("#tm-dlg [data-close]"); await page.click("#sw-tm");
+  assert((await page.textContent("#tm-dlg .tm-card:nth-child(3)")).includes("Corretto da te"), "correzione non salvata");
+  await page.click("#tm-dlg .tm-card:nth-child(3) [data-edit]"); await page.click(".tm-edit [data-reset]");
+  assert((await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).includes("7 min"), "valore proposto non ripristinato");
+  await page.click("#tm-dlg [data-close]");
+  await page.click("#sw-edit"); await page.click("#se-del");
+  await page.evaluate(() => document.querySelector("#sweet-dlg").open && document.querySelector("#sweet-dlg").close());
+  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.click("#sw-tm");
+  assert((await page.textContent("#tm-dlg")).includes("procedimento standard") && await page.$$eval("#tm-dlg .tm-card.bimby", (l) => l.length) === 2, "impasto suggerito");
+  await page.waitForTimeout(300); await shot("bimby-biscotti");
+  await page.click("#tm-dlg [data-close]"); await page.evaluate(() => document.querySelector("#sweet-dlg").close());
+});
 await test("cucina guidata: riquadri, schede, passaggi con timer e dosi scelte", async () => {
   await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="dolce"]');
   await page.click("#sweet-new"); await page.fill("#se-name", "Torta guidata"); await page.fill("#se-yield", "4"); await page.selectOption("#se-unit", "persone");

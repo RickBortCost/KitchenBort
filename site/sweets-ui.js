@@ -8,7 +8,7 @@ const inp = (n) => n == null ? "" : String(Math.round(n * 1000) / 1000).replace(
 const nPeople = (n) => { const k = Math.max(1, Math.round(n)); return `${Math.abs(n - k) > 0.01 ? "circa " : ""}${it(k, 0)} ${k === 1 ? "persona" : "persone"}`; };
 
 // deps: { $, esc, get(), set(recipes), book: { get(), set(v) → false se non c'è spazio }, views: { get(), set(v) }, status(html, kind) }
-export function initSweets({ $, esc, get, set, book, views, status }) {
+export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
   const dlg = $("#sweet-dlg"), body = $("#sweet-body");
   let dirty = false, kind = "dolce", busy = false;
   const open = new Set(); // categorie aperte nell'indice
@@ -112,7 +112,7 @@ export function initSweets({ $, esc, get, set, book, views, status }) {
       ${r.notes ? `<p class="kb-tip">${esc(r.notes)}</p>` : ""}
       ${r.src ? `<p class="hint">Fonte: ${esc(r.src)}</p>` : ""}
       <div class="sec-row"><button type="button" class="ghost" id="sw-edit">Personalizza</button><button type="button" class="ghost" id="sw-dup">Duplica</button></div>
-      ${tabbed ? `<div class="rc-cook"><button type="button" class="primary" id="sw-cook">Cucina passo passo</button></div>` : ""}`;
+      ${!menu && r.ingredients.length ? `<div class="rc-cook">${tabbed ? `<button type="button" class="primary" id="sw-cook">Cucina passo passo</button>` : ""}<button type="button" class="ghost" id="sw-tm" aria-label="Esporta per Bimby TM7">Per Bimby</button></div>` : ""}`;
     const items = () => {
       const f = S.factorOf(r, v), same = Math.abs(f - 1) < 0.001;
       return S.scale(r, f).map((i, k) => ({ food: i.food, qty: S.qtyText(i), sub: [i.note, S.eggHint(i), !same && i.qty != null ? `base ${S.qtyText(r.ingredients[k])}` : ""].filter(Boolean).join(" · ") }));
@@ -169,6 +169,7 @@ export function initSweets({ $, esc, get, set, book, views, status }) {
     body.querySelectorAll("[data-q]").forEach((b) => b.onclick = () => apply(toMode(v.mode, Number(b.dataset.q))));
     Cook.wireTiles($("#sw-ing"), done); Cook.wireTabs(body);
     const cook = (at) => { const f = S.factorOf(r, v); Cook.guide({ title: r.name, note: known ? `Dosi: ${yieldText(r, f)}.` : Math.abs(f - 1) < 0.001 ? "" : `Dosi ×${it(f, 2)}.`, items: items(), steps }, { esc, at, done }); };
+    if ($("#sw-tm")) $("#sw-tm").onclick = () => { const f = S.factorOf(r, v); bimby.open({ id: r.id, title: r.name, note: known ? `Dosi: ${yieldText(r, f)}` : Math.abs(f - 1) < 0.001 ? "" : `Dosi ×${it(f, 2)}`, steps: r.steps, baking: r.baking, items: (k) => S.scale(r, f / k).map((i) => ({ ...i, text: S.qtyText(i) })) }); };
     if ($("#sw-cook")) $("#sw-cook").onclick = () => cook(0);
     body.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => cook(Number(b.dataset.go)));
     if ($("#sw-setpeople")) $("#sw-setpeople").onclick = () => {

@@ -75,14 +75,14 @@ export function stepInfo(text) {
 // ---------------------------------------------------------------- ingredienti citati in un passaggio
 const GENERIC = new Set("intero intera interi pastorizzato pastorizzata fresco fresca freschi magro magra bianco bianca atomizzato polvere grassa grassi pasta succo scorza purea farina olio della delle degli dello dalla nero nera puro pura naturale tostate tostato fondente grattugiata circa sciroppo tipo foglie semi crema acqua gomma dolce extravergine secco secca integrale medie grande grandi piccolo".split(" "));
 const stem = (w) => w.replace(/[aeiou]+$/, "").replace(/h$/, "");
-const SUGAR = /saccaros|destros|glucos|trealos|fruttos|eritrit|maltodestr|zuccher|isomalt/, POWDER = /polvere|neutro|inulina|\bsale\b|farina|fecola|amido|agar|gomma|proteine|\bfos\b|lievito/;
+const SUGAR = /saccaros|destros|glucos|trealos|fruttos|eritrit|maltodestr|zuccher|isomalt|maltitol|xilitol|sorbitol/, POWDER = /polvere|neutro|inulina|\bsale\b|farina|fecola|amido|agar|gomma|proteine|\bfos\b|lievito/;
 export function mentioned(step, items) {
   const cut = plain(step).split(/\b(?:tranne|eccetto|esclus[oaei]|a parte)\b/), text = cut[0], excl = cut[1]?.split(/[.;:]|,? (?:poi|e (?:frullare|mescolare|scaldare|portare))\b/)[0] ?? "";
   const words = (s) => new Set(s.split(/[^a-z0-9]+/).filter(Boolean).map(stem));
   const inText = words(text.replace(/latte in polvere/g, "lattepolvere")), inExcl = words(excl.replace(/latte in polvere/g, "lattepolvere"));
-  const allOf = /tutt[iaeo] (gli |il resto degli )?ingredienti/.test(text), powders = /\bpolveri\b/.test(text), sugars = /\bzuccheri\b/.test(text);
+  const allOf = /tutt[iaeo] (gli |il resto degli )?ingredienti/.test(text), powders = /\bpolveri\b/.test(text), sugars = /\bzuccheri\b|\bpolioli\b/.test(text);
   return items.map((i, k) => [i, k]).filter(([i]) => {
-    const f = plain(i.food).replace(/latte in polvere( magro| intero)?/, "lattepolvere"), all = f.split(/[^a-z]+/).filter((w) => w.length > 3 || w === "te" || w === "rum");
+    const f = plain(i.food).replace(/latte in polvere( magro| intero)?/, "lattepolvere"), all = f.split(/[^a-z]+/).filter((w) => w.length > 3 || /^(te|the|rum|gin|fos)$/.test(w));
     const own = all.filter((w) => !GENERIC.has(w)), keys = (own.length ? own : all).map(stem);
     const hit = (set) => keys.some((w) => w.length > 1 && set.has(w)) && (!/condensat/.test(f) || [...set].some((w) => w.startsWith("condensat")));
     if (hit(inExcl)) return false;
