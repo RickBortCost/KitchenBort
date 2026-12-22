@@ -19,7 +19,10 @@ const BASE = `http://localhost:${server.address().port}/`;
 
 const results = [];
 let page;
+// ONLY="testo" esegue solo i test il cui nome lo contiene (utile per quelli indipendenti dagli altri)
 async function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  if (process.env.ONLY && page.url() === "about:blank") await page.goto(BASE);
   const t = Date.now();
   try { await fn(); results.push([true, name]); console.log(`✓ ${name} (${Date.now() - t} ms)`); }
   catch (e) {
@@ -499,6 +502,72 @@ await test("nozione del giorno con fonte e notizie selezionate", async () => {
   await page.click('#news-lang [data-v="all"]');
   assert(await page.$$eval("#news-list li", (l) => l.length) === 2, "tutte le notizie");
   await page.unroute("**/data/news.json");
+});
+
+await test("dolci: dosi per persone, moltiplica/dividi, creazione, modifica e importazione da Excel", async () => {
+  const qty = (food) => page.$$eval("#sw-ing li", (l, f) => l.find((x) => x.querySelector("span").firstChild.textContent === f)?.querySelector("b").textContent, food);
+  await page.click("[data-tab=sweets]");
+  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 6, "ricette di partenza");
+  await page.click('#sweet-list .sweet:has-text("Cantucci")');
+  assert(await page.inputValue("#sw-people") === "30", "persone di partenza");
+  assert(await qty("Zucchero") === "450 g", "dose base");
+  await page.fill("#sw-people", "15");
+  assert(await qty("Zucchero") === "225 g" && await qty("Uova") === "1½" && await qty("Sale") === "q.b.", "dosi per 15 persone");
+  await page.click('#sw-mode [data-m="mult"]');
+  assert(await page.inputValue("#sw-n") === "2" && await page.isVisible('#sw-op [data-op="/"].on'), "cambiando modo le dosi restano (÷2)");
+  await page.fill("#sw-n", "3");
+  assert(await qty("Zucchero") === "150 g", "diviso 3");
+  await page.click('#sw-op [data-op="x"]');
+  await page.fill("#sw-n", "1,5");
+  assert(await qty("Zucchero") === "675 g", "moltiplicato 1,5");
+  await page.click('[data-q="2"]');
+  assert(await page.inputValue("#sw-n") === "2" && await qty("Zucchero") === "900 g" && (await page.textContent("#sw-sum")).includes("240 biscotti"), "dose doppia");
+  await page.click('#sw-mode [data-m="pieces"]');
+  await page.click('#sw-ctl [data-step="10"]');
+  assert(await page.inputValue("#sw-pieces") === "250", "pulsante +");
+  await shot("sweets");
+  await page.click('[data-q="1"]');
+  assert(await page.inputValue("#sw-pieces") === "120" && await qty("Zucchero") === "450 g", "ritorno alle dosi base");
+  // personalizzazione e ripristino
+  await page.click("#sw-edit");
+  await page.fill("#se-ing .ed-row:first-child .ed-qty", "400");
+  await shot("sweets-edit");
+  await page.click("#sw-form [type=submit]");
+  assert(await qty("Zucchero") === "400 g", "modifica non salvata");
+  await page.click("#sw-edit");
+  await page.click("#se-orig");
+  assert(await qty("Zucchero") === "450 g", "originale non ripristinato");
+  await page.click("#sweet-x button");
+  // nuova ricetta con elenco incollato
+  await page.click("#sweet-new");
+  await page.fill("#se-name", "Torta <b>di mele</b>");
+  await page.fill("#se-yield", "8");
+  await page.selectOption("#se-unit", "persone");
+  await page.click("#se-paste");
+  await page.fill("#se-text", "Farina 200 g\n3 uova\nCannella q.b.");
+  await page.click("#se-pasteok");
+  await page.click("#sw-form [type=submit]");
+  assert(await page.inputValue("#sw-people") === "8" && await qty("Farina") === "200 g", "nuova ricetta");
+  await page.fill("#sw-people", "4");
+  assert(await qty("Farina") === "100 g" && await qty("Uova") === "1½", "nuova ricetta per 4");
+  await page.click("#sweet-x button");
+  assert((await page.textContent("#sweet-list")).includes("Torta <b>di mele</b>"), "nome della ricetta non trattato come testo");
+  // importazione, senza doppioni
+  await page.setInputFiles("#sweet-file", "tests/dolci.xlsx");
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("Importate 2 ricette"));
+  await page.setInputFiles("#sweet-file", "tests/dolci.xlsx");
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("già presenti"));
+  await page.reload();
+  await page.click("[data-tab=sweets]");
+  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 9, "ricette non conservate");
+  await shot("sweets-list");
+  // eliminazione e ripristino di una ricetta di partenza
+  await page.click('#sweet-list .sweet:has-text("Frolla")');
+  await page.click("#sw-edit"); await page.click("#se-del");
+  assert(!(await page.textContent("#sweet-list")).includes("Frolla"), "ricetta non eliminata");
+  await page.click("#sweet-restore");
+  assert((await page.textContent("#sweet-list")).includes("Frolla"), "ricetta non ripristinata");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, "scorrimento orizzontale");
 });
 
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });

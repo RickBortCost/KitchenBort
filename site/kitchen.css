@@ -197,3 +197,28 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 .news-box { margin-top: 18px; }
 .news-box .kb-head h2 { margin: 6px 0; }
 .news-box .news li a { overflow-wrap: anywhere; }
+
+/* dolci: dosi ed editor */
+.dose { background: var(--card2); }
+.dose-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: visible; padding: 8px 0; gap: 6px; }
+.dose-quick button { padding: 8px 2px; }
+.dose-quick button.on { background: var(--grad); color: #fff; border-color: transparent; }
+.dose-mode { display: flex; }
+.dose-mode button { flex: 1; padding-left: 6px; padding-right: 6px; }
+#sw-ctl { display: grid; gap: 8px; margin: 10px 0 4px; }
+#sw-op { display: flex; } #sw-op button { flex: 1; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper .icon-btn { margin: 0; width: 44px; height: 44px; font-size: 22px; flex: none; }
+.stepper input { width: 4.6em; min-width: 0; height: 44px; text-align: center; font-size: 20px; font-weight: 700; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+.stepper > span { font-size: 14px; color: var(--muted); min-width: 0; }
+.dose-sum { margin: 8px 0 0; font-size: 14px; }
+.sw-form label { display: grid; gap: 4px; margin: 10px 0; font-size: 14px; }
+.sw-form label input, .sw-form select, .sw-form textarea { width: 100%; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+.sw-yield { display: grid; grid-template-columns: 1.4fr 1.2fr .8fr; gap: 8px; align-items: end; }
+.sw-form .ed-row { grid-template-columns: minmax(0, 1fr) 4.4em 6.2em auto; }
+.sw-form .ed-row select { padding: 8px 4px; }
+.sw-form input, .sw-form select { height: 42px; }
+.sw-form .ed-row.bake { grid-template-columns: 5em auto 5em auto auto; justify-content: start; }
+#se-pastebox { display: grid; gap: 6px; margin: 6px 0; }
+#se-pastebox[hidden] { display: none; }
+@media (max-width: 420px) { .sw-form .ed-row { grid-template-columns: minmax(0, 1fr) 3.6em 5.2em auto; } }
