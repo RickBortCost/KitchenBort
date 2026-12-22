@@ -10,6 +10,7 @@ import * as Sync from "../site/sync.js";
 import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
 import { readFile } from "node:fs/promises";
 import * as Sweets from "../site/sweets.js";
+import * as Time from "../site/time.js";
 import * as Cook from "../site/cook.js";
 import * as Bimby from "../site/bimby.js";
 import { isCookbook, parseCookbook, isMarkdownBook, parseMarkdownBook, mergeBook } from "../site/cookbook.js";
@@ -349,6 +350,24 @@ t("dolci: ricette salvate, eliminate e unione tra dispositivi", () => {
   assert.deepEqual([m.doc.sweets.v.a.name, m.doc.sweets.v.b.name], ["A", "nuova"]);
 });
 
+t("tempi: preparazione e totale, intervalli, stime, cotture, tempi scritti a mano", () => {
+  const t = (steps, x = {}) => Time.recipeTime({ steps, ...x }), part = (r, k) => r.parts.find((p) => p[0] === k)?.slice(1).join("-");
+  const g = t(["Scaldare il latte a 40°C", "Pastorizzare a 85°C per un paio di minuti", "Abbattere a +4°C e far maturare in frigorifero da 6 a 12 ore", "Mantecare in gelatiera", "Conservare in freezer per 2 settimane"]);
+  assert.deepEqual([part(g, "Maturazione"), part(g, "Raffreddamento"), part(g, "Mantecazione"), part(g, "Congelamento")], ["360-720", "30-30", "35-35", undefined]);
+  assert.match(Time.totalText(g), /^da 7 h/);
+  const b = t([], { baking: [{ temp: "175", time: "20" }, { temp: "160", time: "12/15" }], ingredients: [1, 2, 3, 4] });
+  assert.deepEqual([part(b, "Cottura"), b.prep], ["32-35", 22]);
+  assert.equal(part(t(["Cuocere in forno a 180°C per 30 minuti"], { baking: [{ temp: "180", time: "30" }] }), "Cottura"), "30-30"); // non contata due volte
+  assert.equal(part(t(["Mescolare farina e lievito", "Unire le uova"]), "Lievitazione"), undefined);
+  assert.equal(part(t(["Lasciare in infusione una notte", "Mescolare qualche minuto ogni 30 minuti"]), "Infusione"), "480-720");
+  assert.equal(part(t(["Pacossare e servire con roast beef (52°C x 3 ore)"]), "Cottura"), undefined);
+  assert.equal(t([]), null);
+  assert.ok(t(["Preparare il gelato seguendo la ricetta nel capitolo"]).sub);
+  const own = t(["Mescolare"], { time: { prep: 20, total: 90 } });
+  assert.deepEqual([own.prep, Time.totalText(own), own.est], [20, "1 h 30 min", false]);
+  assert.deepEqual(["90", "1 h 30", "1:30", "2 ore", "45 min", "", "boh"].map(Time.parseDuration), [90, 90, 90, 120, 45, null, NaN]);
+  assert.deepEqual([12, 47, 60, 435, 1500, 5000].map(Time.durationText), ["12 min", "45 min", "1 h", "7 h 15 min", "25 h", "3 giorni"]);
+});
 t("ricettario in Markdown: pesi, colonne unite, gruppi, paragrafi, dati mancanti ripresi dal PDF", () => {
   const md = ["# Ricette Sorbetto", "", "## Prova finta [new] (p. 12)", "", "_Tipo di preparazione: Sorbetto · Temperatura di servizio: -12 °C · Calorie: Solidi Totali_", "", "109", "", "kcal", "",
     "| Ingredienti | 500 g | 750 g | 1’000 g | 5’000 g |", "|---|---|---|---|---|", "| Acqua | 850.00 | 1’275.00 | 1’700.50 | 8’500.00 |", "| Burro (+1 foglia ogni 10g) | 24.50 | 36.80 | 49.10 | 245.30 |", "",

@@ -5,11 +5,12 @@ import { SLOTS, parseItem } from "./pdfplan.js";
 import * as Diary from "./diary.js";
 import { initSweets } from "./sweets-ui.js";
 import * as Cook from "./cook.js";
+import { recipeTime, timeHtml } from "./time.js";
 import { initBimby } from "./bimby-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.20.0";
+export const VERSION = "1.21.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -419,9 +420,10 @@ function openMeal(date, i) {
     <div class="rc-hero"><i class="pic huge" aria-hidden="true">${Cook.dishIcon(m.title)}</i><h3 class="meal-h">${esc(m.title)}</h3></div>
     ${statusBar(date, m.slot)}
     ${m.variant ? `<p class="hint">Variante${m.why ? `: ${esc(m.why)}` : ""}${safeUrl(m.source_url) ? ` · <a href="${esc(safeUrl(m.source_url))}" target="_blank" rel="noopener noreferrer">${esc(m.source_title || "fonte")}</a>` : ""}</p>` : ""}
+    ${m.recipe?.length ? timeHtml(recipeTime({ steps: m.recipe, ingredients: m.items ?? [], time: m.prep_min ? { total: m.prep_min } : null }), esc) : ""}
     ${m.recipe?.length ? Cook.tabsHtml : ""}
     <section data-pane="ing">${settings().people > 1 ? `<p class="meta">Dosi per persona</p>` : ""}<ul class="ing tiles" id="mv-ing">${Cook.tiles(tileItems, esc, done)}</ul></section>
-    ${m.recipe?.length ? `<section data-pane="steps" hidden>${m.prep_min ? `<p class="meta">Tempo totale: ${esc(m.prep_min)} min</p>` : ""}${Cook.stepList(m.recipe, esc)}</section>
+    ${m.recipe?.length ? `<section data-pane="steps" hidden>${Cook.stepList(m.recipe, esc)}</section>
     <button type="button" class="primary wide" id="mv-cook">Cucina passo passo</button><button type="button" class="ghost wide" id="mv-tm">Cucina con il Bimby</button>` : ""}
     ${m.tips ? `<p class="kb-tip">💡 ${esc(m.tips)}</p>` : ""}
     ${nutriHtml(m.items)}

@@ -1,6 +1,7 @@
 // Scheda Ricette (dolci, salati, gelati, menù): elenco, indice e ricerca, dosi per persone / pezzi / moltiplica-dividi, editor e importazione.
 import * as S from "./sweets.js";
 import * as Cook from "./cook.js";
+import { recipeTime, timeHtml, totalText, durationText, parseDuration } from "./time.js";
 
 const UNITS = [["g", "g"], ["ml", "ml"], ["pz", "pz"], ["cucchiaio", "cucchiai"], ["cucchiaino", "cucchiaini"], ["", "q.b."]];
 const it = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString("it-IT");
@@ -27,16 +28,17 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
   const KIND = { dolce: "Dolci", salato: "Salati", gelato: "Gelati", menu: "Menù" };
   const FALL = { dolce: "🍰", salato: "🥘", gelato: "🍨", menu: "🍽️" };
   const icon = (r) => S.kindOf(r) === "menu" ? FALL.menu : Cook.dishIcon(r.name, /sorbett|granit/i.test(r.cat ?? "") ? "🍧" : FALL[S.kindOf(r)]);
+  const timeOf = (r) => S.kindOf(r) === "menu" ? null : recipeTime(r), totalOf = (r) => { const t = timeOf(r); return t ? totalText(t) : ""; };
   const card = (r, where = "") => {
     const f = S.factorOf(r, viewOf(r)), k = S.kindOf(r);
     return `<button class="meal sweet" data-id="${esc(r.id)}"><i class="pic" aria-hidden="true">${icon(r)}</i>
         <span class="meal-title">${esc(r.name)}</span>
         <span class="meal-sub">${esc((k === "menu" && r.dishes?.length ? r.dishes.map((d) => d.name) : r.ingredients.map((i) => i.food)).join(" · "))}</span>
-        <span class="meal-time">${esc([where, yieldText(r, f), bakeText(r)].filter(Boolean).join(" · "))}${Math.abs(f - 1) > 0.001 ? ` <span class="tag new">dosi ×${it(f, 2)}</span>` : ""}</span>
+        <span class="meal-time">${esc([where, yieldText(r, f), bakeText(r), totalOf(r) && `totale ${totalOf(r)}`].filter(Boolean).join(" · "))}${Math.abs(f - 1) > 0.001 ? ` <span class="tag new">dosi ×${it(f, 2)}</span>` : ""}</span>
       </button>`;
   };
   // indice: una riga per ricetta, con le iniziali nelle categorie lunghe
-  const line = (r) => `<button class="idx-row" data-id="${esc(r.id)}"><i class="pic small" aria-hidden="true">${icon(r)}</i><span>${esc(r.name)}</span>${r.author ? `<small>${esc(r.author)}</small>` : ""}</button>`;
+  const line = (r) => `<button class="idx-row" data-id="${esc(r.id)}"><i class="pic small" aria-hidden="true">${icon(r)}</i><span>${esc(r.name)}</span>${r.author ? `<small>${esc(r.author)}</small>` : ""}<em>${esc(totalOf(r))}</em></button>`;
   const lines = (rs) => {
     if (rs.length < 30) return rs.map(line).join("");
     let last = "", out = "";
@@ -97,6 +99,7 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
     body.innerHTML = `
       <div class="rc-hero"><i class="pic huge" aria-hidden="true">${icon(r)}</i><div><h3 class="meal-h">${esc(r.name)}</h3>${r.cat ? `<p class="meta">${esc([r.cat, r.author].filter(Boolean).join(" · "))}</p>` : ""}</div></div>
       <ul class="facts">${[[known ? "" : null, people ? "Persone" : "Dosi", "rc-dose"], [bakeText(r), "Cottura"], [r.kcal && `${it(r.kcal, 0)} kcal`, "Per 100 g"], [r.serve && `${r.serve.replace("-", "−")} °C`, "Da servire a"], [r.steps.length || "", "Passaggi"]].filter(([v, , id]) => id ? v != null : v).map(([v, l, id]) => `<li><b${id ? ` id="${id}"` : ""}>${esc(v)}</b><small>${esc(l)}</small></li>`).join("")}</ul>
+      ${timeHtml(timeOf(r), esc)}
       <p class="meta">${known ? `Ricetta base: ${esc(yieldText(r))}` : `Non è indicato per quante persone sono le dosi. <button type="button" class="linkbtn" id="sw-setpeople">Indicalo</button>`}${pieces ? ` · ${esc(nPeople(S.basePeople(r)))} (${esc(it(r.per))}${grams ? " g" : ""} a testa)` : ""}</p>
       <div class="kb-card dose" id="sw-dose">
         <b>Quanto ne vuoi fare?</b>
@@ -169,7 +172,7 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
     body.querySelectorAll("[data-q]").forEach((b) => b.onclick = () => apply(toMode(v.mode, Number(b.dataset.q))));
     Cook.wireTiles($("#sw-ing"), done); Cook.wireTabs(body);
     const cook = (at) => { const f = S.factorOf(r, v); Cook.guide({ title: r.name, note: known ? `Dosi: ${yieldText(r, f)}.` : Math.abs(f - 1) < 0.001 ? "" : `Dosi ×${it(f, 2)}.`, items: items(), steps }, { esc, at, done }); };
-    if ($("#sw-tm")) $("#sw-tm").onclick = () => { const f = S.factorOf(r, v); bimby.open({ id: r.id, title: r.name, note: known ? `Dosi: ${yieldText(r, f)}` : Math.abs(f - 1) < 0.001 ? "" : `Dosi ×${it(f, 2)}`, steps: r.steps, baking: r.baking, items: (k) => S.scale(r, f / k).map((i) => ({ ...i, text: S.qtyText(i) })) }); };
+    if ($("#sw-tm")) $("#sw-tm").onclick = () => { const f = S.factorOf(r, v); bimby.open({ id: r.id, title: r.name, note: [known ? `Dosi: ${yieldText(r, f)}` : Math.abs(f - 1) < 0.001 ? "" : `Dosi ×${it(f, 2)}`, totalOf(r) && `totale ${totalOf(r)}`].filter(Boolean).join(" · "), steps: r.steps, baking: r.baking, items: (k) => S.scale(r, f / k).map((i) => ({ ...i, text: S.qtyText(i) })) }); };
     if ($("#sw-cook")) $("#sw-cook").onclick = () => cook(0);
     body.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => cook(Number(b.dataset.go)));
     if ($("#sw-setpeople")) $("#sw-setpeople").onclick = () => {
@@ -208,7 +211,7 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
   const dishRow = (d = { name: "" }) => `<div class="ed-dish"><input class="ds-name" value="${esc(d.name)}" placeholder="Piatto" aria-label="Piatto"><button type="button" class="icon-btn ed-del" aria-label="Elimina piatto">✕</button>
       <select class="ds-id" aria-label="Ricetta collegata"><option value="">Nessuna ricetta collegata</option>${list().filter((x) => S.kindOf(x) !== "menu").map((x) => `<option value="${esc(x.id)}"${x.id === d.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>`;
   function edit(r, isNew = false, onSaved) {
-    const menu = S.kindOf(r) === "menu";
+    const menu = S.kindOf(r) === "menu", auto = menu ? null : recipeTime({ ...r, time: null });
     const units = [...new Set([...(S.kindOf(r) === "gelato" ? ["g"] : []), "biscotti", "persone", "fette", "porzioni", "pezzi", r.yieldUnit])];
     body.innerHTML = `
       <h3 class="meal-h">${isNew ? (menu ? "Nuovo menù" : "Nuova ricetta") : "Personalizza"}</h3>
@@ -225,6 +228,9 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
         <div${menu ? " hidden" : ""}><h4>Cottura</h4>
         <div class="ed-rows" id="se-bake">${r.baking.map((b) => bakeRow(b)).join("")}</div>
         <button type="button" class="ghost" id="se-addbake">＋ Cottura</button></div>
+        ${menu ? "" : `<h4>Tempi</h4><div class="sw-yield two"><label>Preparazione<input id="se-prep" value="${esc(r.time?.prep ? durationText(r.time.prep) : "")}" placeholder="${esc(auto ? `≈ ${durationText(auto.prep)}` : "es. 30 min")}" autocomplete="off"></label>
+          <label>Tempo totale<input id="se-total" value="${esc(r.time?.total ? durationText(r.time.total) : "")}" placeholder="${esc(auto ? `≈ ${durationText(auto.total)}` : "es. 1 h 20")}" autocomplete="off"></label></div>
+        <p class="hint">Facoltativi: se li lasci vuoti li calcola l'app dai passaggi e dalle cotture.</p>`}
         <h4>Preparazione</h4>
         <textarea id="se-steps" rows="5" placeholder="Un passaggio per riga (facoltativo)" aria-label="Preparazione">${esc(r.steps.join("\n"))}</textarea>
         <label>Note<input id="se-notes" value="${esc(r.notes ?? "")}" placeholder="facoltative"></label>
@@ -266,9 +272,12 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
         ingredients.push({ food, qty, unit: qty == null ? "" : u, note: row.dataset.note });
       }
       const dishes = menu ? [...$("#se-dishes").querySelectorAll(".ed-dish")].map((x) => { const did = x.querySelector(".ds-id").value; return { name: x.querySelector(".ds-name").value.trim() || find(did)?.name || "", ...(did ? { id: did } : {}) }; }).filter((d) => d.name) : null;
+      const [prep, total] = menu ? [null, null] : ["#se-prep", "#se-total"].map((k) => parseDuration($(k).value));
+      if (Number.isNaN(prep) || Number.isNaN(total)) return fail("Il tempo non è valido: scrivi per esempio «45 min» o «1 h 20».");
+      if (prep && total && prep > total) return fail("Il tempo totale non può essere più breve della preparazione.");
       if (!ingredients.length && !dishes?.length && !$("#se-steps").value.trim()) return fail(menu ? "Aggiungi almeno un piatto." : "Aggiungi almeno un ingrediente.");
       const baking = [...$("#se-bake").querySelectorAll(".ed-row")].map((x) => ({ temp: x.querySelector(".bk-temp").value.replace(/[^\d]/g, ""), time: x.querySelector(".bk-time").value.replace(/\s*min.*$/i, "").trim() })).filter((b) => b.temp || b.time);
-      save({ id: r.id, kind: S.kindOf(r), name, ...Object.fromEntries(["cat", "author", "serve", "kcal", "src"].filter((k) => r[k]).map((k) => [k, r[k]])), yield: y, yieldUnit: unit, per: unit === "persone" ? 1 : per || 1, ...(menu ? { dishes } : {}), ingredients, baking, steps: $("#se-steps").value.split("\n").map((s) => s.trim()).filter(Boolean), notes: $("#se-notes").value.trim() });
+      save({ id: r.id, kind: S.kindOf(r), name, ...Object.fromEntries(["cat", "author", "serve", "kcal", "src"].filter((k) => r[k]).map((k) => [k, r[k]])), yield: y, yieldUnit: unit, per: unit === "persone" ? 1 : per || 1, ...(menu ? { dishes } : {}), ...(prep || total ? { time: { ...(prep ? { prep } : {}), ...(total ? { total } : {}) } } : {}), ingredients, baking, steps: $("#se-steps").value.split("\n").map((s) => s.trim()).filter(Boolean), notes: $("#se-notes").value.trim() });
       onSaved?.();
       setView(r, null); render(); openRecipe(r.id);
     });
