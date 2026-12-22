@@ -1,4 +1,4 @@
-// Ricettari in PDF letti sul dispositivo: formato di "Gelato Project" (cucina.li).
+// Ricettari in PDF o Markdown letti sul dispositivo: formato di "Gelato Project" (cucina.li).
 // Le ricette restano tra i dati dell'utente: il contenuto del libro non fa parte dell'app.
 // Pagine: array di righe { h, cells: [{ x, text }], text } prodotte da pdfplan.js (h = altezza del carattere).
 import { parseLine } from "./sweets.js";
@@ -9,7 +9,7 @@ const slug = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCa
 const low = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const SECTION = /^(ingredienti|preparazione|procedimento|ricetta|descrizione|nota)/i;
-const VERB = /^(\p{L}+(are|ere|ire|rre|arli|arle)|trovi|aggiungi|ci sono|se preferisci|per (il|la|i|le) .*trovi)\b/iu; // passaggio, non ingrediente
+const VERB = /^(\p{L}+(are|ere|ire|rre|arli|arle)|far|trovi|aggiungi|ci sono|se preferisci|per (il|la|i|le) .*trovi)\b/iu; // passaggio, non ingrediente
 const BULLET = /^[•▪‣-]\s/;
 const NOT_RECIPES = /^(introduzione|attrezzatura|on the road|open lab|storie di gelato)/i;
 export const isCookbook = (pages) => pages.slice(0, 3).some((p) => p.some((l) => /Gelato Project/i.test(l.text)));
@@ -116,13 +116,95 @@ export function parseCookbook(pages) {
     }
   });
   close();
-  return dedupe(out).map((r) => ({
-    id: r.id, kind: "gelato", name: r.name, cat: r.cat, ...(r.author ? { author: r.author } : {}),
-    ...(r.weight ? { yield: r.weight, yieldUnit: "g", per: 100 } : { yield: null, yieldUnit: "persone", per: 1 }),
-    ...(r.serve ? { serve: r.serve } : {}), ...(r.kcal ? { kcal: r.kcal } : {}),
-    ingredients: r.ingredients, baking: [], steps: r.steps.map(up), notes: r.notes,
-    src: `Gelato Project ${ver} di Andrea Rapanaro (cucina.li), p. ${r.page}`, t: 0,
-  }));
+  return records(out, ver);
+}
+
+const records = (rs, ver) => dedupe(rs).map((r) => ({
+  id: r.id, kind: "gelato", name: r.name, cat: r.cat, ...(r.author ? { author: r.author } : {}),
+  ...(r.weight ? { yield: r.weight, yieldUnit: "g", per: 100 } : { yield: null, yieldUnit: "persone", per: 1 }),
+  ...(r.serve ? { serve: r.serve } : {}), ...(r.kcal ? { kcal: r.kcal } : {}),
+  ingredients: r.ingredients, baking: [], steps: r.steps.map(up), notes: r.notes,
+  src: `Gelato Project ${ver ? `${ver} ` : ""}di Andrea Rapanaro (cucina.li)${r.page ? `, p. ${r.page}` : ""}`, t: 0,
+}));
+
+/* ---------- lo stesso ricettario convertito in Markdown ----------
+   "# capitolo", "## ricetta (p. 12)", tabella dei pesi, "**Preparazione**", "*gruppo*", elenchi con "- " */
+export const isMarkdownBook = (text) => /^# (Ricette )?(Gelat[oi]|Sorbetto|Zero Sbattaz)\b/m.test(text) && /^\|\s*Ingredienti\s*\|/m.test(text);
+
+export function parseMarkdownBook(text) {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map((l) => l.trim()), out = [];
+  let cat = "", r = null, mode = "text", group = "", table = null, notes = [], meta = "";
+  const close = () => {
+    if (r && (r.ingredients.length || r.steps.length)) {
+      r.serve = meta.match(/Temperatura di servizio:\s*([-–]?\s?\d+)\s*°/)?.[1].replace(/\s/g, "").replace("–", "-");
+      r.kcal = Number(meta.match(/Calorie:[^·]*?(\d+)/)?.[1] ?? meta.match(/(\d+)\s*kcal/)?.[1]) || undefined;
+      r.notes = notes.join(" ").replace(/\s+/g, " ").trim(); out.push(r);
+    }
+    r = null; mode = "text"; group = ""; table = null; notes = []; meta = "";
+  };
+  // titoletto senza stile: riga breve, senza punto finale, seguita da un elenco
+  const heads = (k) => lines[k].length < 60 && !/[.,;]$|\.\s/.test(lines[k]) && /^- /.test(lines.slice(k + 1).find(Boolean) ?? "");
+  lines.forEach((l, k) => {
+    if (!l) return;
+    let m;
+    if ((m = l.match(/^#\s+(.+)$/))) { close(); cat = m[1].replace(/^Ricette\s+(?!d[’'])/i, "").trim(); return; }
+    if ((m = l.match(/^##\s+(.+)$/))) {
+      close();
+      const pg = m[1].match(/\s*\(p\.\s*(\d+)\)\s*$/);
+      r = { name: m[1].slice(0, pg?.index).replace(/\s*\[(new|update)\]\s*/gi, " ").replace(/\s+Descrizione & Disegno$/i, "").trim(), cat, page: pg ? Number(pg[1]) : 0, ingredients: [], steps: [] };
+      return;
+    }
+    if (!r) return;
+    if (/^_Tipo di preparazione/.test(l)) { meta = l; return; }
+    if (meta && !r.weight && /^(\d{2,3}|kcal|\d{2,3}\s*kcal)$/.test(l)) { meta += ` ${l}`; return; } // calorie finite a capo
+    if (l.startsWith("|")) {
+      const [cell, ...rest] = l.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      const tail = cell.match(new RegExp(`(?:\\s+(?:${NUM}|1?[’']?\\d{3} g))+$`))?.[0] ?? ""; // le colonne a volte sono unite al nome
+      const first = cell.slice(0, cell.length - tail.length).trim(), row = `${tail} ${rest.join(" ")}`;
+      if (/^:?-+:?$/.test(first)) return;
+      if (/^ingredienti$/i.test(first)) {
+        const cols = [...row.matchAll(/([\d’'.]+)\s*g\b/g)].map((x) => num(x[1]));
+        table = Math.max(cols.lastIndexOf(1000), 0); r.weight = cols[table]; return;
+      }
+      const q = [...row.matchAll(new RegExp(NUM, "g"))].map((x) => num(x[0]));
+      if (table !== null && first && q[table] !== undefined) r.ingredients.push({ food: up(first.replace(/\s*\*+/g, "")), qty: q[table], unit: "g", note: "" });
+      return;
+    }
+    if ((m = l.match(/^\*\*(.+?)\*\*$/))) {
+      mode = /^ingredienti/i.test(m[1]) ? "ing" : "steps"; group = "";
+      const x = m[1].match(/^Ingredienti\s*\((.+)\)$/i); if (x) notes.push(`Dosi: ${x[1]}.`);
+      return;
+    }
+    const bullet = /^- /.test(l), body = l.replace(/^- /, "");
+    if (!bullet) {
+      const h = l.match(/^\*([^*]+)\*$/)?.[1] ?? (heads(k) ? l : null);
+      if (h) { group = h.replace(/:$/, ""); return; }
+      const prev = lines[k - 1] ?? "", last = r.steps.length - 1;
+      if (/^\p{Ll}/u.test(l) && prev && !/^[-*#|_]/.test(prev) && r.steps[last]?.endsWith(prev)) { r.steps[last] += ` ${l}`; return; } // frase spezzata su due righe
+      if (mode !== "text" && VERB.test(l) || mode === "text" && r.ingredients.length && /^(\p{L}+(are|ere|ire))\b/iu.test(l)) { // passaggio scritto come paragrafo; in coda può esserci il titoletto di ciò che segue
+        const g = l.match(/\.\s+((?:Per (?:il|la|lo|i|le|gli) |Sorbetto|Gelato)[^.]{0,40})$/);
+        r.steps.push(g ? l.slice(0, g.index + 1) : l); group = g?.[1] ?? "";
+      }
+      else notes.push(l);
+      return;
+    }
+    const open = r.steps.at(-1);
+    if (/^\p{Ll}/u.test(body) && /\([^)]*$/.test(open ?? "")) { r.steps[r.steps.length - 1] = `${open} o ${body}`; return; } // "(accorciare o allungare": la "o" a capo letta come punto elenco
+    if (mode === "steps" || VERB.test(body)) { r.steps.push(group ? `${group}: ${low(body)}` : body); group = ""; return; }
+    const i = bulletIngredient(body);
+    if (i) r.ingredients.push({ ...i, note: [i.note, group && low(group)].filter(Boolean).join("; ") });
+  });
+  close();
+  return records(out, "");
+}
+
+// lo stesso libro importato in due formati: si tiene ciò che manca nel nuovo (introduzioni, autori, dosi)
+export function mergeBook(old, fresh) {
+  const prev = new Map((old ?? []).map((r) => [r.id, r]));
+  return fresh.map((r) => {
+    const o = prev.get(r.id); if (!o) return r;
+    return { ...o, ...r, notes: (o.notes?.length ?? 0) > r.notes.length ? o.notes : r.notes, ingredients: r.ingredients.length ? r.ingredients : o.ingredients, steps: r.steps.length ? r.steps : o.steps };
+  });
 }
 
 function bulletIngredient(t) {

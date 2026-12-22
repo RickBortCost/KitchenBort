@@ -292,24 +292,30 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
     if (!confirm("Rimuovere il ricettario importato? Le ricette che hai personalizzato restano.")) return;
     book.set(null); open.clear(); render();
   };
-  // ricettario in PDF: letto sul dispositivo, resta tra i dati personali
-  async function importBook(f) {
-    if (f.size > 60e6) throw new Error("Il PDF supera 60 MB.");
+  // ricettario in PDF o Markdown: letto sul dispositivo, resta tra i dati personali
+  async function importBook(f, isPdf) {
+    if (f.size > (isPdf ? 60e6 : 5e6)) throw new Error(`Il file supera ${isPdf ? 60 : 5} MB.`);
     status("Leggo il ricettario…");
-    const [{ extractPages }, C] = await Promise.all([import("./pdfplan.js"), import("./cookbook.js")]);
-    const pages = await extractPages(new Uint8Array(await f.arrayBuffer()), (p, n) => status(`Leggo il ricettario… pagina ${p} di ${n}`), C.isCookbook);
-    const recipes = pages ? C.parseCookbook(pages) : [];
-    if (!recipes.length) throw new Error("In questo PDF non riconosco ricette: per ora leggo il ricettario «Gelato Project». Per una ricetta sola: «Nuova ricetta» e poi «Incolla un elenco».");
+    const C = await import("./cookbook.js");
+    let fresh = [];
+    if (isPdf) {
+      const { extractPages } = await import("./pdfplan.js");
+      const pages = await extractPages(new Uint8Array(await f.arrayBuffer()), (p, n) => status(`Leggo il ricettario… pagina ${p} di ${n}`), C.isCookbook);
+      if (pages) fresh = C.parseCookbook(pages);
+    } else { const text = await f.text(); if (C.isMarkdownBook(text)) fresh = C.parseMarkdownBook(text); }
+    if (!fresh.length) throw new Error("In questo file non riconosco ricette: per ora leggo il ricettario «Gelato Project» in PDF o Markdown. Per una ricetta sola: «Nuova ricetta» e poi «Incolla un elenco».");
+    const recipes = C.mergeBook(bookOf(), fresh), noDose = recipes.filter((r) => r.yield && !r.ingredients.length).map((r) => esc(r.name));
     if (book.set({ title: recipes[0].src.replace(/, p\. \d+$/, ""), recipes }) === false) throw new Error("Spazio insufficiente nel browser: il ricettario non è stato salvato.");
     kind = "gelato"; $("#sweet-q").value = ""; render();
-    status(`Importate ${recipes.length} ricette: le trovi nell'indice qui sotto o con la ricerca. Restano tra i tuoi dati, non vengono pubblicate.`);
+    status(`Importate ${recipes.length} ricette: le trovi nell'indice qui sotto o con la ricerca. Restano tra i tuoi dati, non vengono pubblicate.${noDose.length ? ` Nel file mancano le dosi di: ${noDose.join(", ")}.` : ""}`);
   }
   $("#sweet-file").onchange = async (ev) => {
     const f = ev.target.files?.[0]; ev.target.value = ""; if (!f || busy) return;
     busy = true;
     try {
-      if (/\.pdf$/i.test(f.name)) return await importBook(f);
-      if (!/\.xlsx$/i.test(f.name)) throw new Error("Serve un file Excel .xlsx o il PDF di un ricettario. Da un altro formato: «Nuova ricetta» e poi «Incolla un elenco».");
+      if (/\.pdf$/i.test(f.name)) return await importBook(f, true);
+      if (/\.(md|markdown|txt)$/i.test(f.name)) return await importBook(f, false);
+      if (!/\.xlsx$/i.test(f.name)) throw new Error("Serve un file Excel .xlsx oppure un ricettario in PDF o Markdown (.md). Da un altro formato: «Nuova ricetta» e poi «Incolla un elenco».");
       if (f.size > 5e6) throw new Error("Il file supera 5 MB.");
       const { recipes, skipped } = await S.importXlsx(await f.arrayBuffer(), list());
       if (recipes.length) save(...recipes);

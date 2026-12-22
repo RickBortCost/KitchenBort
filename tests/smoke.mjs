@@ -644,6 +644,12 @@ await test("gelati: ricettario in PDF, indice per categoria, ricerca, dosi a pes
   await page.fill("#sweet-q", "");
   await page.reload(); await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="gelato"]');
   assert(await page.$$eval(".idx", (l) => l.length) === 3, "ricettario conservato");
+  // ricettario in Markdown: prende il posto di quello importato prima; un file qualsiasi viene rifiutato
+  await page.setInputFiles("#sweet-file", { name: "note.md", mimeType: "text/markdown", buffer: Buffer.from("# Appunti\n\n- latte") });
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("non riconosco"));
+  await page.setInputFiles("#sweet-file", { name: "gelati.md", mimeType: "text/markdown", buffer: Buffer.from("# Ricette Gelato Artigianale\n\n## Crema in Markdown (p. 9)\n\n| Ingredienti | 500 g | 1’000 g |\n|---|---|---|\n| Latte Intero | 350.00 | 700.00 |\n\n**Preparazione**\n\n- Mantecare\n") });
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("Importate 1 ricette"));
+  assert((await page.textContent("#sweet-book-src")).includes("Gelato Project di Andrea Rapanaro"), "fonte citata");
   await page.click("#sweet-book-del");
   assert(await page.isHidden("#sweet-book") && await page.$$eval(".idx", (l) => l.length) === 1, "resta la ricetta personalizzata");
 });
