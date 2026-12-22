@@ -290,9 +290,10 @@ export function stepLine(c) {
 }
 // un passaggio pronto da incollare in Cookidoo: testo, ingredienti con la dose, impostazioni in fondo
 export function stepCopy(c) {
-  const add = c.add.map((a) => `${a.qty ? `${a.qty} ` : ""}${a.food.charAt(0).toLowerCase()}${a.food.slice(1)}`).join(", ");
+  // "225 g zucchero", "vaniglia q.b.", "uova (3 in 2 volte)"
+  const add = c.add.map((a) => { const f = `${a.food.charAt(0).toLowerCase()}${a.food.slice(1)}`, q = a.qty; return !q ? f : /volte|parte|tutto|circa/.test(q) ? `${f} (${q})` : /^(q\.b|fino)/.test(q) ? `${f} ${q}` : `${q} ${f}`; }).join(", ");
   const acc = c.set?.acc === "Farfalla" ? "Inserire la farfalla." : c.set?.acc ? "Usare il cestello." : "";
-  return [acc, `${c.text.replace(/[.\s]+$/, "")}.`, add && `Aggiungere: ${add.replace(/\.$/, "")}.`, c.set && setText(c.set)].filter(Boolean).join(" ");
+  return [acc, `${c.text.replace(/[.\s]+$/, "")}.`, add && `Aggiungere: ${add}${add.endsWith(".") ? "" : "."}`, c.set && setText(c.set)].filter(Boolean).join(" ");
 }
 export const stepsText = (p) => p.cards.filter((c) => c.where !== "nota").map(stepCopy).join("\n");
 export function shareText(title, note, items, p) {
