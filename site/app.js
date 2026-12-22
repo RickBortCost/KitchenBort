@@ -9,7 +9,7 @@ import { initBimby } from "./bimby-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.17.1";
+export const VERSION = "1.18.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -422,7 +422,7 @@ function openMeal(date, i) {
     ${m.recipe?.length ? Cook.tabsHtml : ""}
     <section data-pane="ing">${settings().people > 1 ? `<p class="meta">Dosi per persona</p>` : ""}<ul class="ing tiles" id="mv-ing">${Cook.tiles(tileItems, esc, done)}</ul></section>
     ${m.recipe?.length ? `<section data-pane="steps" hidden>${m.prep_min ? `<p class="meta">Tempo totale: ${esc(m.prep_min)} min</p>` : ""}${Cook.stepList(m.recipe, esc)}</section>
-    <button type="button" class="primary wide" id="mv-cook">Cucina passo passo</button><button type="button" class="ghost wide" id="mv-tm">Esporta per Bimby</button>` : ""}
+    <button type="button" class="primary wide" id="mv-cook">Cucina passo passo</button><button type="button" class="ghost wide" id="mv-tm">Cucina con il Bimby</button>` : ""}
     ${m.tips ? `<p class="kb-tip">💡 ${esc(m.tips)}</p>` : ""}
     ${nutriHtml(m.items)}
     ${m.variant || m.original ? deltaHtml(kcalDelta(m.items, (m.original ?? planMeal(date, m.slot))?.items)) : ""}

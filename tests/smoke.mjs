@@ -321,7 +321,7 @@ await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi
   assert((await page.textContent(".ck-top b")).startsWith("Passaggio 1 di"), "cucina guidata del pasto");
   await page.click("[data-close]");
   await page.click("#mv-tm");
-  assert(await page.$$eval("#tm-dlg .tm-card", (l) => l.length) > 0, "Bimby: passaggi del pasto assenti");
+  assert(await page.isVisible("#tm-dlg .ck-main"), "Bimby: passaggi del pasto assenti");
   await page.click("#tm-dlg [data-close]");
   await page.click("#mv-sim");
   await page.waitForSelector("#mv-list .variant");
@@ -654,6 +654,13 @@ await test("Bimby: esportazione con le dosi scelte, correzione salvata, copia, s
   await page.click("#se-paste"); await page.fill("#se-text", "Latte 300 g\nZucchero 100 g\nFarina 30 g"); await page.click("#se-pasteok");
   await page.fill("#se-steps", "Scaldare il latte a 40°C\nAggiungere zucchero e farina\nCuocere a 90°C per 7 minuti\nVersare nelle coppette e servire");
   await page.click("#sw-form [type=submit]"); await page.click('[data-q="2"]'); await page.click("#sw-tm");
+  // guida: un passaggio per schermata, con cosa aggiungere e cosa impostare
+  const one = async () => (await page.textContent("#tm-dlg")).replace(/\s+/g, " ");
+  let g = await one(); assert(g.includes("Passaggio 1 di 4") && g.includes("600 g") && g.includes("40 °C"), `guida, passaggio 1: ${g}`);
+  await page.waitForTimeout(300); await shot("bimby-guida");
+  await page.click("#tm-dlg [data-next]"); await page.click("#tm-dlg [data-next]"); g = await one(); assert(g.includes("Passaggio 3 di 4") && g.includes("90 °C") && g.includes("7 min"), `guida, passaggio 3: ${g}`);
+  await page.click("#tm-dlg [data-next]"); assert((await one()).includes("Fuori dal Bimby"), "guida: passaggio fuori dal robot");
+  await page.click("#tm-dlg [data-prev]"); await page.click("#tm-dlg [data-view=list]");
   assert((await page.textContent("#tm-dlg .tm-card:nth-child(1)")).includes("600 g") && await page.$$eval("#tm-dlg .tm-card.bimby", (l) => l.length) === 3, "dosi o passaggi del Bimby");
   assert((await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).replace(/\s+/g, " ").includes("7 min") && (await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).includes("90 °C"), "tempo e temperatura della ricetta");
   await page.waitForTimeout(300); await shot("bimby");
@@ -668,14 +675,14 @@ await test("Bimby: esportazione con le dosi scelte, correzione salvata, copia, s
   assert(printed[0].includes("Crema Bimby") && printed[0].includes("9 min") && !printed[1], "scheda di stampa");
   const shared = await page.evaluate(async () => { let t = ""; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { t = d.text; } }); document.querySelector("[data-share]").click(); await new Promise((r) => setTimeout(r, 50)); delete navigator.share; return t; });
   assert(shared.includes("9 min/90°C/antiorario/vel. 6") && shared.includes("Fuori dal Bimby: Versare"), `testo condiviso: ${shared}`);
-  await page.click("#tm-dlg [data-close]"); await page.click("#sw-tm");
+  await page.click("#tm-dlg [data-close]"); await page.click("#sw-tm"); await page.click("#tm-dlg [data-view=list]");
   assert((await page.textContent("#tm-dlg .tm-card:nth-child(3)")).includes("Corretto da te"), "correzione non salvata");
   await page.click("#tm-dlg .tm-card:nth-child(3) [data-edit]"); await page.click(".tm-edit [data-reset]");
   assert((await page.textContent("#tm-dlg .tm-card:nth-child(3) .tm-set")).includes("7 min"), "valore proposto non ripristinato");
   await page.click("#tm-dlg [data-close]");
   await page.click("#sw-edit"); await page.click("#se-del");
   await page.evaluate(() => document.querySelector("#sweet-dlg").open && document.querySelector("#sweet-dlg").close());
-  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.click("#sw-tm");
+  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.click("#sw-tm"); assert((await one()).includes("procedimento standard"), "avviso nella guida"); await page.click("#tm-dlg [data-view=list]");
   assert((await page.textContent("#tm-dlg")).includes("procedimento standard") && await page.$$eval("#tm-dlg .tm-card.bimby", (l) => l.length) === 2, "impasto suggerito");
   await page.waitForTimeout(300); await shot("bimby-biscotti");
   await page.click("#tm-dlg [data-close]"); await page.evaluate(() => document.querySelector("#sweet-dlg").close());

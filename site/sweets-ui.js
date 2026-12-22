@@ -112,7 +112,7 @@ export function initSweets({ $, esc, get, set, book, views, status, bimby }) {
       ${r.notes ? `<p class="kb-tip">${esc(r.notes)}</p>` : ""}
       ${r.src ? `<p class="hint">Fonte: ${esc(r.src)}</p>` : ""}
       <div class="sec-row"><button type="button" class="ghost" id="sw-edit">Personalizza</button><button type="button" class="ghost" id="sw-dup">Duplica</button></div>
-      ${!menu && r.ingredients.length ? `<div class="rc-cook">${tabbed ? `<button type="button" class="primary" id="sw-cook">Cucina passo passo</button>` : ""}<button type="button" class="ghost" id="sw-tm" aria-label="Esporta per Bimby TM7">Per Bimby</button></div>` : ""}`;
+      ${!menu && r.ingredients.length ? `<div class="rc-cook">${tabbed ? `<button type="button" class="primary" id="sw-cook">Cucina passo passo</button>` : ""}<button type="button" class="ghost" id="sw-tm" aria-label="Cucina con il Bimby TM7">Con Bimby</button></div>` : ""}`;
     const items = () => {
       const f = S.factorOf(r, v), same = Math.abs(f - 1) < 0.001;
       return S.scale(r, f).map((i, k) => ({ food: i.food, qty: S.qtyText(i), sub: [i.note, S.eggHint(i), !same && i.qty != null ? `base ${S.qtyText(r.ingredients[k])}` : ""].filter(Boolean).join(" · ") }));

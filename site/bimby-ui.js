@@ -1,4 +1,5 @@
-// Finestra "Bimby TM7": passaggi con tempo, temperatura, velocità e senso delle lame, correzioni salvate per ricetta, esportazione.
+// Finestra "Bimby TM7": si apre come guida, un passaggio per schermata con i valori da impostare sul robot.
+// L'elenco serve a stampare, condividere o copiare. Le correzioni restano salvate per ricetta.
 import * as B from "./bimby.js";
 import { foodIcon } from "./cook.js";
 
@@ -15,7 +16,8 @@ export function initBimby({ esc, get, set }) {
 
   function open(recipe) {
     const items = recipe.items(1), done = new Set();
-    let edit = null, p;
+    let edit = null, p, view = "step", at = 0;
+    const steps = () => p.cards.filter((c) => c.where !== "nota");
     const fxOf = () => get()[recipe.id]?.fx ?? {};
     const calc = () => { p = B.plan({ items, split: recipe.items, steps: recipe.steps, baking: recipe.baking }, fxOf()); };
     const saveFix = (key, v) => {
@@ -33,26 +35,49 @@ export function initBimby({ esc, get, set }) {
       <label class="tm-rev"><input type="checkbox" name="rev"${s.reverse ? " checked" : ""}> Antiorario</label>
       <p class="hint">Con la temperatura la velocità arriva al massimo a 6; con la farfalla a 4.</p>
       <div class="sec-row"><button class="primary">Salva</button><button type="button" class="ghost" data-cancel>Annulla</button>${c.fixed ? `<button type="button" class="ghost" data-reset>Torna al valore proposto</button>` : ""}</div></form>`; };
+    const addHtml = (c) => `<ul class="tm-add">${c.add.map((a) => `<li><i aria-hidden="true">${foodIcon(a.food, "🥣")}</i><span>${esc(a.food)}${a.late ? " <small>(dal foro, a lame in movimento)</small>" : ""}</span><b>${esc(a.qty)}</b></li>`).join("")}</ul>`;
+    const footHtml = (c) => `<div class="tm-foot"><small>${c.fixed ? "Corretto da te" : c.est.length ? `≈ stimati: ${c.est.map((e) => EST[e]).join(", ")}` : "Dalla ricetta"}</small><button type="button" class="linkbtn" data-edit="${esc(c.key)}">Modifica</button></div>`;
     const card = (c) => c.where === "nota" ? `<li class="tm-note">${esc(c.text)}</li>` : `<li class="tm-card ${c.where}${done.has(c.key) ? " done" : ""}">
       <button type="button" class="tm-n" data-done="${esc(c.key)}" aria-pressed="${done.has(c.key)}" aria-label="Passaggio ${c.n}: segna come fatto">${done.has(c.key) ? "✓" : c.n}</button>
       <div><b class="tm-h">${esc(B.HOW[c.how])}</b>
       ${c.set?.acc ? `<p class="tm-acc">${c.set.acc === "Farfalla" ? "Inserisci la farfalla" : "Usa il cestello"}</p>` : ""}
       <p>${esc(c.text)}</p>
-      ${c.add.length ? `<ul class="tm-add">${c.add.map((a) => `<li><i aria-hidden="true">${foodIcon(a.food, "🥣")}</i><span>${esc(a.food)}${a.late ? " <small>(dal foro, a lame in movimento)</small>" : ""}</span><b>${esc(a.qty)}</b></li>`).join("")}</ul>` : ""}
-      ${c.set ? edit === c.key ? editHtml(c) : `${setHtml(c)}<div class="tm-foot"><small>${c.fixed ? "Corretto da te" : c.est.length ? `Stimati: ${c.est.map((e) => EST[e]).join(", ")}` : "Dalla ricetta"}</small><button type="button" class="linkbtn" data-edit="${esc(c.key)}">Modifica</button></div>` : ""}
+      ${c.add.length ? addHtml(c) : ""}
+      ${c.set ? edit === c.key ? editHtml(c) : `${setHtml(c)}${footHtml(c)}` : ""}
       ${c.tips.map((t) => `<p class="hint">${esc(t)}</p>`).join("")}</div></li>`;
     const why = () => recipe.steps?.length ? "In questa ricetta nessun passaggio si fa con il Bimby." : "Questa ricetta non ha la preparazione: scrivila con «Personalizza» e qui compariranno le impostazioni.";
+    const notices = () => `${p.suggested ? `<p class="kb-tip">La ricetta non ha la preparazione: questo è un procedimento standard per impasti di farina e burro, proposto dall'app. Controllalo prima di usarlo.</p>` : ""}${p.warn.map((w) => `<p class="tm-warn">${esc(w)}</p>`).join("")}`;
+    // guida: prima cosa aggiungere, poi cosa impostare
+    function drawStep() {
+      const list = steps(), c = list[at], k = p.cards.indexOf(c), notes = [];
+      for (let i = k + 1; p.cards[i]?.where === "nota"; i++) notes.push(p.cards[i].text);
+      if (at === 0) for (let i = k - 1; i >= 0; i--) notes.unshift(p.cards[i].text);
+      dlg.innerHTML = `<header class="ck-top"><div><small>${esc(recipe.title)}${recipe.note ? ` · ${esc(recipe.note)}` : ""}</small><b>Passaggio ${at + 1} di ${list.length}</b></div><button type="button" class="ghost tm-view" data-view="list">Elenco</button><button type="button" class="icon-btn" data-close aria-label="Chiudi">✕</button></header>
+        <div class="ck-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${at + 1}">${list.map((_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("")}</div>
+        <main class="ck-main tm-one ${c.where}" tabindex="-1">
+          ${at === 0 ? notices() : ""}
+          <h2>${esc(B.HOW[c.how])}</h2>
+          ${c.set?.acc ? `<p class="tm-acc">${c.set.acc === "Farfalla" ? "Inserisci la farfalla" : "Usa il cestello"}</p>` : ""}
+          ${c.where === "fuori" ? `<p class="ck-step">${esc(c.text)}</p>` : ""}
+          ${c.add.length ? `<h4>${c.where === "fuori" ? "Ingredienti" : "Aggiungi nel boccale"}</h4>${addHtml(c)}` : ""}
+          ${c.set ? `<h4>Imposta</h4>${edit === c.key ? editHtml(c) : `${setHtml(c)}${footHtml(c)}`}` : ""}
+          ${c.tips.map((t) => `<p class="hint">${esc(t)}</p>`).join("")}
+          ${c.where === "bimby" ? `<p class="tm-src">${esc(c.text)}</p>` : ""}
+          ${notes.map((t) => `<p class="tm-note">${esc(t)}</p>`).join("")}
+        </main>
+        <footer class="ck-nav"><button type="button" class="ghost" data-prev${at ? "" : " disabled"}>Indietro</button><button type="button" class="primary" data-next>${at === list.length - 1 ? "Fine" : "Avanti"}</button></footer>`;
+    }
     function draw() {
+      dlg.classList.toggle("list", view === "list" || p.empty);
+      if (view === "step" && !p.empty) return drawStep();
       const top = dlg.querySelector(".ck-main")?.scrollTop ?? 0;
-      dlg.innerHTML = `<header class="ck-top"><div><small>${esc(recipe.title)}</small><b>Bimby TM7</b></div><button type="button" class="icon-btn" data-close aria-label="Chiudi">✕</button></header>
+      dlg.innerHTML = `<header class="ck-top"><div><small>${esc(recipe.title)}</small><b>Bimby TM7</b></div>${p.empty ? "" : `<button type="button" class="ghost tm-view" data-view="step">Guida</button>`}<button type="button" class="icon-btn" data-close aria-label="Chiudi">✕</button></header>
         <main class="ck-main" tabindex="-1">
           ${recipe.note ? `<p class="meta">${esc(recipe.note)}</p>` : ""}
-          ${p.suggested ? `<p class="kb-tip">La ricetta non ha la preparazione: questo è un procedimento standard per impasti di farina e burro, proposto dall'app. Controllalo prima di usarlo.</p>` : ""}
+          ${notices()}
           ${p.empty ? `<p class="kb-tip">${why()}</p>` : `<p class="hint">I valori con ≈ non sono scritti nella ricetta: sono stime da controllare la prima volta. Se li correggi restano salvati.</p>`}
-          ${p.warn.map((w) => `<p class="tm-warn">${esc(w)}</p>`).join("")}
           <ol class="tm-list">${p.cards.map(card).join("")}</ol>
-          ${p.empty ? "" : `<details class="kb-card"><summary>Creare la ricetta in Cookidoo</summary><ol class="steps"><li>In Cookidoo apri «Ricette create» e creane una nuova.</li><li>Incolla gli ingredienti e poi i passaggi con i pulsanti qui sotto.</li><li>In ogni passaggio imposta tempo, temperatura e velocità come indicato.</li></ol>
-          <p class="hint">L'app non invia nulla direttamente al Bimby: la ricetta si inserisce in Cookidoo, oppure si seguono i valori a mano.</p>
+          ${p.empty ? "" : `<details class="kb-card"><summary>Salvarla anche in Cookidoo</summary><p class="hint">Cookidoo non importa testi o file: crea una ricetta in «Ricette create» e incolla ingredienti e passaggi. Per cucinare non serve: basta la guida.</p>
           <div class="sec-row"><button type="button" class="ghost" data-copy="items">Copia ingredienti</button><button type="button" class="ghost" data-copy="steps">Copia passaggi</button></div></details>`}
         </main>
         <footer class="ck-nav tm-nav">${p.empty ? "" : `<button type="button" class="ghost" data-print>Stampa o PDF</button><button type="button" class="primary" data-share>Condividi</button>`}</footer>`;
@@ -78,6 +103,9 @@ export function initBimby({ esc, get, set }) {
       const b = e.target.closest("button"); if (!b) return;
       const d = b.dataset;
       if ("close" in d) return dlg.close();
+      if (d.view) { view = d.view; edit = null; return draw(); }
+      if ("prev" in d) return go(at - 1);
+      if ("next" in d) return at === steps().length - 1 ? dlg.close() : go(at + 1);
       if (d.done) { if (done.has(d.done)) done.delete(d.done); else done.add(d.done); return draw(); }
       if (d.edit) { edit = d.edit; return draw(); }
       if ("cancel" in d) { edit = null; return draw(); }
@@ -88,6 +116,16 @@ export function initBimby({ esc, get, set }) {
         try { if (navigator.share) { await navigator.share({ title: `${recipe.title} · Bimby TM7`, text: text() }); return; } } catch (x) { if (x?.name === "AbortError") return; }
         copy(b, text());
       }
+    };
+    const go = (k) => { at = Math.max(0, Math.min(steps().length - 1, k)); edit = null; draw(); dlg.querySelector(".ck-main").scrollTop = 0; };
+    const sliding = () => view === "step" && !p.empty && !edit;
+    dlg.onkeydown = (e) => { if (sliding() && e.key === "ArrowRight") go(at + 1); if (sliding() && e.key === "ArrowLeft") go(at - 1); };
+    let x0 = null, y0 = 0;
+    dlg.ontouchstart = (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; };
+    dlg.ontouchend = (e) => {
+      if (x0 == null || !sliding()) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) go(at + (dx < 0 ? 1 : -1));
     };
     dlg.onsubmit = (e) => {
       e.preventDefault();
