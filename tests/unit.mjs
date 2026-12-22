@@ -9,6 +9,7 @@ import * as Diary from "../site/diary.js";
 import * as Sync from "../site/sync.js";
 import { mergeList, keyFromHash, shareUrl } from "../site/sharelist.js";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import * as Sweets from "../site/sweets.js";
 import * as Cook from "../site/cook.js";
 import * as Bimby from "../site/bimby.js";
@@ -490,6 +491,14 @@ t("Bimby: passaggi tradotti, ingredienti al momento giusto, limiti dell'apparecc
   const m = Bimby.plan({ items: I([["Zucchine", 200, "g"], ["Ceci", 150, "g"]]), steps: ["Lava e taglia zucchine; cuoci in padella con un mestolo d'acqua.", "Aggiungi ceci e scalda 5 minuti."] });
   assert.ok(m.cards.find((c) => c.how === "cuoci").add[0].food === "Zucchine" && m.cards.filter((c) => c.set).every((c) => c.set.reverse));
   assert.match(Bimby.shareText("Prova", "Dosi: 1", items(1), p), /1\. Unire le polveri[\s\S]*Fuori dal Bimby: Mantecare/);
+});
+
+t("pagina di prova per Cookidoo: dati strutturati validi e dosi uguali alla ricetta", () => {
+  const html = readFileSync(new URL("../site/ricette/cantucci.html", import.meta.url), "utf8");
+  const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]), r = Sweets.BASE.find((x) => x.id === "base-cantucci");
+  assert.equal(ld["@type"], "Recipe"); assert.equal(ld.name, r.name); assert.equal(ld.recipeIngredient.length, r.ingredients.length);
+  Sweets.scale(r, 1).forEach((i, k) => assert.ok(ld.recipeIngredient[k].includes(Sweets.qtyText(i)) && ld.recipeIngredient[k].toLowerCase().includes(i.food.toLowerCase())));
+  assert.ok(ld.recipeInstructions.every((x) => x.text) && /25 sec\/vel\. 5/.test(ld.recipeInstructions[0].text));
 });
 
 t("lista condivisa: link, unione di spunte e articoli aggiunti", () => {
