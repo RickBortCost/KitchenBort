@@ -1,11 +1,36 @@
-// Ricette di dolci: ricette di partenza, calcolo delle dosi e importazione (Excel o testo). Tutto locale, senza AI.
+// Ricette (dolci, salati e menù): ricette di partenza, calcolo delle dosi e importazione (Excel o testo). Tutto locale, senza AI.
 // Ricetta: { id, name, yield, yieldUnit, per, ingredients: [{ food, qty, unit, note }], baking: [{ temp, time }], steps: [], notes, t }
 // - yield/yieldUnit: quanto viene con le dosi salvate (es. 120 biscotti); per: pezzi a persona
+// - yield null: non si sa per quante persone o pezzi sono le dosi, quindi si possono solo moltiplicare o dividere
+// - kind: "dolce" (o assente), "salato", "menu"; un menù ha anche dishes: [{ name, id }] con le ricette collegate
 // - qty null = quanto basta: non cambia con le dosi
 import { parseItem } from "./pdfplan.js";
 
 const I = (food, qty = null, unit = qty == null ? "" : "g", note = "") => ({ food, qty, unit, note });
 const B = (id, name, pieces, ingredients, baking) => ({ id: `base-${id}`, name, yield: pieces, yieldUnit: "biscotti", per: 4, ingredients, baking: baking.map(([temp, time]) => ({ temp, time })), steps: [], notes: "", t: 0 });
+
+// foglio "Menù" e lista "Salato" dello stesso file. La lista è unica per tutto il menù: nelle ricette dei piatti ci sono
+// solo le dosi attribuibili a un piatto; quelle in comune sono q.b. con una nota
+function menu2026() {
+  const note = "Dosi ricavate dalla lista unica del menù: controlla la divisione tra i piatti.";
+  const P = (id, name, ingredients, kind = "salato") => ({ id: `base-${id}`, kind, name, yield: null, yieldUnit: "persone", per: 1, ingredients, baking: [], steps: [], notes: note, t: 0 });
+  const sfoglia = I("Sfoglia", null, "", "4 in tutto, tra le due sfoglie"), pane = I("Pane", null, "", "2 in tutto, tra crostini e tagliere");
+  const dishes = [
+    P("crostini", "Crostini di pane, stracchino, acciughe e limone", [pane, I("Stracchino"), I("Acciughe", 1, "pz"), I("Limone", 1, "pz")]),
+    P("sfoglia-salsiccia", "Sfoglia stracchino e salsiccia", [sfoglia, I("Stracchino", 300), I("Salsiccia", 600)]),
+    P("sfoglia-salmone", "Sfoglia salmone", [sfoglia, I("Salmone", 1, "pz")]),
+    P("tagliere", "Salame, formaggio e pane", [I("Salame", 2, "pz"), I("Formaggio", 2, "pz"), pane, I("Marmellatine", 2, "pz")]),
+    P("girelle", "Girelle zucchine e philadelphia", [I("Pane tramezzini", 1, "pz"), I("Zucchine", 4, "pz"), I("Philadelphia", 150)]),
+    P("lasagne", "Lasagne radicchio e provola", [I("Sfoglia lasagne", 2, "pz"), I("Radicchio"), I("Provola", 3, "pz"), I("Latte", 2000, "ml", "besciamella"), I("Burro", 160, "g", "besciamella")]),
+    P("cinghiale", "Cinghiale, polenta e purè", [I("Cinghiale"), I("Polenta"), I("Patate", 1200, "g", "purè"), I("Latte", 360, "ml", "purè"), I("Burro", null, "", "purè")]),
+    P("gelato-panettone", "Gelato panettone", [I("Latte", 1160, "ml"), I("Zucchero", 170), I("Panna", 120, "ml"), I("Panettone", 260)], "dolce"),
+  ];
+  const menu = { ...P("menu-2026", "Menù 2026", [I("Sfoglia", 4, "pz"), I("Stracchino", 300, "g", "più q.b."), I("Salsiccia", 600), I("Salmone", 1, "pz"), I("Pane", 2, "pz"), I("Acciughe", 1, "pz"), I("Limone", 1, "pz"),
+    I("Salame", 2, "pz"), I("Formaggio", 2, "pz"), I("Marmellatine", 2, "pz"), I("Pane tramezzini", 1, "pz"), I("Zucchine", 4, "pz"), I("Philadelphia", 150), I("Sfoglia lasagne", 2, "pz"), I("Radicchio"), I("Provola", 3, "pz"),
+    I("Patate", 1200), I("Burro", 245), I("Zucchero", 170), I("Latte", 3520, "ml"), I("Panna", 120, "ml"), I("Panettone", 260), I("Uova", 2, "pz")], "menu"),
+    notes: "", dishes: dishes.map((d) => ({ name: d.name, id: d.id })) };
+  return [...dishes, menu];
+}
 
 // dal foglio "Dosi" di biscotti_2026.xlsx
 export const BASE = [
@@ -16,6 +41,7 @@ export const BASE = [
   B("sugar-cookies", "Sugar cookies", 120, [I("Farina", 480), I("Sale", 0.25, "cucchiaino"), I("Lievito", 0.25, "cucchiaino"), I("Burro", 227), I("Zucchero", 200), I("Uova", 2, "pz"), I("Spezie")], [["190", "12"]]),
   B("mirtilli", "Biscotti ai mirtilli rossi", 80, [I("Burro", 550), I("Zucchero", 250), I("Arancia", 2, "pz"), I("Sale"), I("Cannella"), I("Farina", 750), I("Mirtilli rossi", 125)], [["150", "20"]]),
   B("cocco-lime", "Biscotti cocco e lime", 80, [I("Farina", 400), I("Lievito"), I("Amido di mais", 60), I("Burro", 260), I("Zucchero", 200), I("Latte", 80, "ml"), I("Sale"), I("Lime", 6, "pz"), I("Cocco", 40)], [["180", "15/18"]]),
+  ...menu2026(),
 ];
 export const isBase = (id) => BASE.some((r) => r.id === id);
 
@@ -26,7 +52,20 @@ export function allRecipes(saved = {}) {
   return [...map.values()].filter((r) => !r.deleted).map((r) => structuredClone(r)).sort((a, b) => a.name.localeCompare(b.name, "it"));
 }
 export const newId = () => `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-export const blankRecipe = () => ({ id: newId(), name: "", yield: 40, yieldUnit: "biscotti", per: 4, ingredients: [], baking: [], steps: [], notes: "", t: 0 });
+export const kindOf = (r) => r.kind ?? "dolce";
+export const blankRecipe = (kind = "dolce") => ({ id: newId(), kind, name: "", ...(kind === "dolce" ? { yield: 40, yieldUnit: "biscotti", per: 4 } : { yield: 4, yieldUnit: "persone", per: 1 }),
+  ingredients: [], baking: [], steps: [], notes: "", ...(kind === "menu" ? { dishes: [] } : {}), t: 0 });
+// somma degli ingredienti di più ricette (stesso nome e unità); q.b. resta tale se nessuna ha una dose
+export function sumIngredients(recipes) {
+  const m = new Map();
+  for (const i of recipes.flatMap((r) => r.ingredients)) {
+    const n = i.food.toLowerCase(), k = `${n}|${i.unit}`, c = m.get(k);
+    if (i.qty == null) { if (![...m.keys()].some((x) => x.startsWith(`${n}|`))) m.set(`${n}|`, { ...i, note: "" }); continue; }
+    m.delete(`${n}|`);
+    m.set(k, c ? { ...c, qty: c.qty + i.qty } : { ...i, note: "" });
+  }
+  return [...m.values()];
+}
 
 // ---------------------------------------------------------------- dosi
 export const num = (s) => { const n = Number(String(s ?? "").trim().replace(",", ".")); return String(s ?? "").trim() !== "" && Number.isFinite(n) ? n : null; };
@@ -35,6 +74,7 @@ export const basePeople = (r) => forPeople(r) ? r.yield : r.yield / (r.per || 1)
 // scelta delle dosi: { mode: "people" | "pieces" | "mult", people, per, pieces, op: "x" | "/", n }
 export function factorOf(r, v = {}) {
   let f = 1;
+  if (!(r.yield > 0) && v.mode !== "mult") return 1;
   if (v.mode === "people" && v.people > 0) f = v.people * (forPeople(r) ? 1 : (v.per > 0 ? v.per : r.per || 1)) / r.yield;
   else if (v.mode === "pieces" && v.pieces > 0) f = v.pieces / r.yield;
   else if (v.mode === "mult" && v.n > 0) f = v.op === "/" ? 1 / v.n : v.n;
@@ -124,10 +164,13 @@ export async function readXlsx(buf) {
   });
 }
 
+const firstUp = (s) => s.toLowerCase().replace(/^\p{L}/u, (x) => x.toUpperCase());
 const PIECES = /^(uov|tuorl|album|limon|aranc|lime|mel[ae]\b|per[ae]\b|banan)/i;
 function cellIngredient(food, v) {
   if (typeof v === "number") return { food, qty: v, unit: PIECES.test(food) ? "pz" : /^(latte|panna|acqua)\b/i.test(food) ? "ml" : "g", note: "" };
   if (/^q\.?\s?b\.?$/i.test(v)) return { food, qty: null, unit: "", note: "" };
+  const plus = v.match(/^(\d+(?:[.,]\d+)?)\s*\+\s*q\.?\s?b\.?$/i); // "300 + qb"
+  if (plus) return { ...cellIngredient(food, num(plus[1])), note: "più q.b." };
   const p = parseLine(`${food} ${v}`);
   return p ? { ...p, food } : { food, qty: null, unit: "", note: String(v) };
 }
@@ -152,16 +195,36 @@ export function recipesFromSheet(cells) {
       else if (typeof a === "string" && b != null) ingredients.push(cellIngredient(a, b));
     }
     if (ingredients.filter((i) => i.qty != null).length < 2) continue;
-    const name = head.replace(/\s*\(\d+\)\s*$/, "").toLowerCase().replace(/^\p{L}/u, (x) => x.toUpperCase());
+    const name = firstUp(head.replace(/\s*\(\d+\)\s*$/, ""));
     const y = at(top, c + 2);
     out.push({ ...blankRecipe(), name, yield: typeof y === "number" && y > 0 ? y : 40, ingredients, baking });
   }
   return out;
 }
+// Menù: un foglio con soli testi, un piatto per riga; la lista "SALATO" (in qualsiasi foglio) contiene gli ingredienti
+// di tutto il menù. I numeri piccoli e interi sono pezzi o confezioni ("Pane 2"), gli altri grammi o ml.
+export function menuFromSheets(sheets) {
+  const rows = (cells) => [...cells].map(([k, v]) => [...k.split(",").map(Number), v]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const dishes = sheets.map(rows).find((r) => r.length >= 2 && r.every(([, c, v]) => typeof v === "string" && c === r[0][1]))?.map(([, , v]) => ({ name: v.replace(/\s*\+\s*/g, " + ") })) ?? [];
+  const ingredients = [];
+  for (const cells of sheets) {
+    const h = rows(cells).find(([, , v]) => /^salat[oi]$/i.test(String(v).trim())); if (!h) continue;
+    for (let r = h[0] + 1, blank = 0; blank < 3; r++) {
+      const a = cells.get(`${r},${h[1]}`), b = cells.get(`${r},${h[1] + 1}`);
+      if (a == null && b == null) { blank++; continue; }
+      blank = 0;
+      if (typeof a !== "string" || b == null) continue;
+      const i = cellIngredient(a, b);
+      ingredients.push(typeof b === "number" && Number.isInteger(b) && b < 10 ? { ...i, unit: "pz" } : i);
+    }
+  }
+  return dishes.length || ingredients.length ? { ...blankRecipe("menu"), name: "Menù", yield: null, dishes, ingredients } : null;
+}
 // stessa ricetta anche con un altro nome: confronto su ingredienti e dosi
 export const signature = (r) => r.ingredients.map((i) => `${i.food.toLowerCase()}|${i.qty == null ? "" : Math.round(i.qty * 100) / 100}|${i.unit}`).sort().join(";");
 export async function importXlsx(buf, existing = []) {
-  const found = (await readXlsx(buf)).flatMap(recipesFromSheet), have = new Set(existing.map(signature));
+  const sheets = await readXlsx(buf), menu = menuFromSheets(sheets);
+  const found = [...sheets.flatMap(recipesFromSheet), ...(menu ? [menu] : [])], have = new Set(existing.map(signature));
   const recipes = found.filter((r) => !have.has(signature(r)));
   return { recipes, skipped: found.length - recipes.length };
 }

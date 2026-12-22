@@ -222,3 +222,12 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 #se-pastebox { display: grid; gap: 6px; margin: 6px 0; }
 #se-pastebox[hidden] { display: none; }
 @media (max-width: 420px) { .sw-form .ed-row { grid-template-columns: minmax(0, 1fr) 3.6em 5.2em auto; } }
+.sw-form label[hidden] { display: none; }
+.dishes { margin: 6px 0; padding-left: 22px; }
+.dishes li { padding: 5px 0; }
+.dishes li span { margin-right: 10px; overflow-wrap: anywhere; }
+.ed-dish { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.ed-dish .ds-name { min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+.ed-dish .icon-btn { margin: 0; width: 36px; height: 36px; }
+.ed-dish .ds-id { grid-column: 1 / -1; font-size: 14px; }
+#se-ing:empty { margin: 0; }

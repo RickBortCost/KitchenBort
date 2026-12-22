@@ -314,7 +314,7 @@ t("notizie: solo fonti ammesse e temi di nutrizione", () => {
 
 t("dolci: dosi per persone, pezzi, moltiplica e dividi", () => {
   const r = Sweets.BASE.find((x) => x.name === "Cantucci");
-  assert.equal(Sweets.BASE.length, 6);
+  assert.deepEqual(["dolce", "salato", "menu"].map((k) => Sweets.BASE.filter((x) => Sweets.kindOf(x) === k).length), [7, 7, 1]);
   assert.equal(Sweets.basePeople(r), 30);
   const f = (v) => Sweets.factorOf(r, v);
   assert.equal(f({}), 1);
@@ -338,11 +338,25 @@ t("dolci: dosi per persone, pezzi, moltiplica e dividi", () => {
 
 t("dolci: ricette salvate, eliminate e unione tra dispositivi", () => {
   const id = Sweets.BASE[0].id;
-  assert.equal(Sweets.allRecipes({}).length, 6);
-  assert.equal(Sweets.allRecipes({ [id]: { id, deleted: true, t: 1 } }).length, 5);
+  const total = Sweets.BASE.length;
+  assert.equal(Sweets.allRecipes({}).length, total);
+  assert.equal(Sweets.allRecipes({ [id]: { id, deleted: true, t: 1 } }).length, total - 1);
   assert.ok(Sweets.allRecipes({ [id]: { ...Sweets.BASE[0], name: "Cantucci di casa", t: 1 } }).some((r) => r.name === "Cantucci di casa"));
   const m = Sync.merge({ sweets: { t: 5, v: { a: { id: "a", name: "A", t: 5 }, b: { id: "b", name: "vecchia", t: 1 } } } }, { sweets: { t: 4, v: { b: { id: "b", name: "nuova", t: 4 } } } });
   assert.deepEqual([m.doc.sweets.v.a.name, m.doc.sweets.v.b.name], ["A", "nuova"]);
+});
+
+t("menù: piatti collegati, dosi senza numero di persone, somma degli ingredienti", () => {
+  const m = Sweets.BASE.find((r) => r.kind === "menu"), by = (id) => Sweets.BASE.find((r) => r.id === id);
+  assert.equal(m.dishes.length, 8);
+  assert.ok(m.dishes.every((d) => by(d.id)?.name === d.name), "piatto senza ricetta");
+  assert.equal(Sweets.factorOf(m, { mode: "people", people: 4 }), 1, "senza persone note non si può calcolare per persona");
+  assert.equal(Sweets.factorOf(m, { mode: "mult", op: "x", n: 2 }), 2);
+  // le ricette dei piatti non superano mai la lista del menù
+  const sum = Sweets.sumIngredients(m.dishes.map((d) => by(d.id)));
+  for (const i of sum) { const t = m.ingredients.find((x) => x.food === i.food && x.unit === i.unit); if (i.qty != null) assert.ok(t && i.qty <= t.qty, `${i.food}: ${i.qty} > ${t?.qty}`); }
+  assert.equal(sum.find((i) => i.food === "Latte").qty, 3520);
+  assert.deepEqual(Sweets.sumIngredients([{ ingredients: [{ food: "Sale", qty: null, unit: "" }] }, { ingredients: [{ food: "sale", qty: 5, unit: "g" }, { food: "Uova", qty: 1, unit: "pz" }] }, { ingredients: [{ food: "Uova", qty: 2, unit: "pz" }] }]).map((i) => [i.food, i.qty]), [["sale", 5], ["Uova", 3]]);
 });
 
 t("dolci: elenco di ingredienti incollato", () => {
@@ -355,12 +369,14 @@ const ta = async (name, fn) => { await fn(); n++; console.log(`✓ ${name}`); };
 await ta("dolci: importazione da Excel, formule comprese", async () => {
   const buf = await readFile(new URL("./dolci.xlsx", import.meta.url));
   const { recipes } = await Sweets.importXlsx(buf);
-  assert.deepEqual(recipes.map((r) => [r.name, r.yield]), [["Torta di prova", 24], ["Muffin", 40]]);
+  assert.deepEqual(recipes.map((r) => [r.name, r.yield]), [["Torta di prova", 24], ["Muffin", 40], ["Menù", null]]);
   assert.deepEqual(recipes[0].ingredients.map((i) => [i.food, i.qty, i.unit]), [["Farina", 450, "g"], ["Uova", 3, "pz"], ["Sale", null, ""], ["Miele", 2, "cucchiaio"]]);
   assert.deepEqual(recipes[0].baking, [{ temp: "180", time: "35" }]);
   assert.deepEqual(recipes[1].baking, [{ temp: "200", time: "18/20" }]);
   assert.equal(recipes[1].ingredients[1].unit, "ml");
-  assert.deepEqual(await Sweets.importXlsx(buf, recipes), { recipes: [], skipped: 2 });
+  assert.deepEqual(await Sweets.importXlsx(buf, recipes), { recipes: [], skipped: 3 });
+  assert.deepEqual(recipes[2].dishes.map((d) => d.name), ["Crostini", "Salame + formaggio", "Torta di prova"]);
+  assert.deepEqual(recipes[2].ingredients.map((i) => [i.food, i.qty, i.unit, i.note]), [["Pane", 2, "pz", ""], ["Stracchino", 300, "g", "più q.b."], ["Latte", 1100, "ml", ""], ["Radicchio", null, "", ""]]);
   await assert.rejects(Sweets.importXlsx(new TextEncoder().encode("non è un excel, solo testo qualunque").buffer), /xlsx/);
 });
 await ta("sincronizzazione: chiave, cifratura compressa, unione dato per dato", async () => {

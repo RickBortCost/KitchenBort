@@ -507,7 +507,7 @@ await test("nozione del giorno con fonte e notizie selezionate", async () => {
 await test("dolci: dosi per persone, moltiplica/dividi, creazione, modifica e importazione da Excel", async () => {
   const qty = (food) => page.$$eval("#sw-ing li", (l, f) => l.find((x) => x.querySelector("span").firstChild.textContent === f)?.querySelector("b").textContent, food);
   await page.click("[data-tab=sweets]");
-  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 6, "ricette di partenza");
+  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 7, "ricette di partenza");
   await page.click('#sweet-list .sweet:has-text("Cantucci")');
   assert(await page.inputValue("#sw-people") === "30", "persone di partenza");
   assert(await qty("Zucchero") === "450 g", "dose base");
@@ -554,12 +554,12 @@ await test("dolci: dosi per persone, moltiplica/dividi, creazione, modifica e im
   assert((await page.textContent("#sweet-list")).includes("Torta <b>di mele</b>"), "nome della ricetta non trattato come testo");
   // importazione, senza doppioni
   await page.setInputFiles("#sweet-file", "tests/dolci.xlsx");
-  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("Importate 2 ricette"));
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("Importati 3 elementi"));
   await page.setInputFiles("#sweet-file", "tests/dolci.xlsx");
-  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("già presenti"));
+  await page.waitForFunction(() => document.querySelector("#sweet-status").textContent.includes("già presente"));
   await page.reload();
   await page.click("[data-tab=sweets]");
-  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 9, "ricette non conservate");
+  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 10, "ricette non conservate");
   await shot("sweets-list");
   // eliminazione e ripristino di una ricetta di partenza
   await page.click('#sweet-list .sweet:has-text("Frolla")');
@@ -568,6 +568,47 @@ await test("dolci: dosi per persone, moltiplica/dividi, creazione, modifica e im
   await page.click("#sweet-restore");
   assert((await page.textContent("#sweet-list")).includes("Frolla"), "ricetta non ripristinata");
   assert(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, "scorrimento orizzontale");
+});
+
+await test("ricette salate e menù: piatti collegati, dosi, persone, nuovo menù", async () => {
+  const qty = (food) => page.$$eval("#sw-ing li", (l, f) => l.find((x) => x.querySelector("span").firstChild.textContent === f)?.querySelector("b").textContent, food);
+  await page.click("[data-tab=sweets]");
+  await page.click('#sweet-kind [data-k="salato"]');
+  assert(await page.$$eval("#sweet-list .sweet", (l) => l.length) === 7, "ricette salate");
+  await page.click('#sweet-kind [data-k="menu"]');
+  await page.click('#sweet-list .sweet:has-text("Menù 2026")');
+  assert(await page.$$eval(".dishes li", (l) => l.length) === 8 && await qty("Salsiccia") === "600 g", "piatti o ingredienti del menù");
+  assert(await page.isHidden("#sw-mode"), "senza numero di persone si può solo moltiplicare o dividere");
+  await page.click('[data-q="2"]');
+  assert(await qty("Salsiccia") === "1200 g", "menù doppio");
+  await shot("menu");
+  await page.click('[data-dish="1"]');
+  assert((await page.textContent(".meal-h")).includes("Sfoglia stracchino") && await qty("Salsiccia") === "1200 g", "il piatto si apre con le dosi del menù");
+  await page.click("#sweet-x button");
+  // indicando le persone si passa alle dosi per persona (il dialogo di prova risponde con il testo vuoto: si usa l'editor)
+  await page.click('#sweet-list .sweet:has-text("Menù 2026")');
+  await page.click("#sw-edit");
+  await page.fill("#se-yield", "10");
+  await shot("menu-edit");
+  await page.click("#sw-form [type=submit]");
+  await page.fill("#sw-people", "5");
+  assert(await qty("Salsiccia") === "300 g" && await page.$$eval(".dishes li", (l) => l.length) === 8, "menù per 5 persone");
+  await page.click("#sweet-x button");
+  // nuovo menù: ingredienti sommati dalle ricette collegate
+  await page.click("#sweet-new");
+  await page.fill("#se-name", "Cena");
+  await page.fill("#se-dishes .ed-dish:nth-child(1) .ds-name", "Focaccia");
+  await page.selectOption("#se-dishes .ed-dish:nth-child(2) .ds-id", { label: "Cantucci" });
+  await page.click("#sw-form [type=submit]");
+  assert(await qty("Zucchero") === "450 g", "somma delle ricette collegate");
+  await page.click("[data-newdish]");
+  assert(await page.inputValue("#se-name") === "Focaccia", "nuova ricetta dal piatto");
+  await page.fill("#se-ing .ed-row:first-child .ed-food", "Farina"); await page.fill("#se-ing .ed-row:first-child .ed-qty", "500");
+  await page.click("#sw-form [type=submit]");
+  await page.click("#sweet-x button");
+  await page.click('#sweet-list .sweet:has-text("Cena")');
+  assert(await page.$$eval("[data-dish]", (l) => l.length) === 2 && await qty("Farina") === "1138 g", "ricetta collegata e sommata");
+  await page.click("#sweet-x button");
 });
 
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });
