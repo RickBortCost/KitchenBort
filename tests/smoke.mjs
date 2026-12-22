@@ -316,6 +316,10 @@ await test("senza AI: settimana dal ricettario, piatti simili, valori indicativi
   await page.waitForSelector("#meal-dlg[open] .nutri");
   assert((await page.textContent("#meal-body .nutri")).includes("kcal"), "valori nutrizionali assenti");
   assert(await page.$$eval("#meal-body .steps li", (l) => l.length) >= 2, "ricetta assente");
+  await shot("pasto-riquadri");
+  await page.click("#mv-cook"); await page.click("[data-next]");
+  assert((await page.textContent(".ck-top b")).startsWith("Passaggio 1 di"), "cucina guidata del pasto");
+  await page.click("[data-close]");
   await page.click("#mv-sim");
   await page.waitForSelector("#mv-list .variant");
   const n = await page.$$eval("#mv-list .variant", (l) => l.length);
@@ -639,6 +643,40 @@ await test("gelati: ricettario in PDF, indice per categoria, ricerca, dosi a pes
   assert(await page.$$eval(".idx", (l) => l.length) === 3, "ricettario conservato");
   await page.click("#sweet-book-del");
   assert(await page.isHidden("#sweet-book") && await page.$$eval(".idx", (l) => l.length) === 1, "resta la ricetta personalizzata");
+});
+
+await test("cucina guidata: riquadri, schede, passaggi con timer e dosi scelte", async () => {
+  await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="dolce"]');
+  await page.click("#sweet-new"); await page.fill("#se-name", "Torta guidata"); await page.fill("#se-yield", "4"); await page.selectOption("#se-unit", "persone");
+  await page.click("#se-paste"); await page.fill("#se-text", "Farina 200 g\nZucchero 100 g\nLatte 300 ml"); await page.click("#se-pasteok");
+  await page.fill("#se-steps", "Mescolare farina e zucchero\nScaldare il latte a 40°C per 1 secondo\nCuocere in forno a 180°C per 30-35 minuti");
+  await page.click("#sw-form [type=submit]");
+  await page.click('[data-q="2"]');
+  await page.click("#sw-ing .tile:first-child button");
+  assert(await page.getAttribute("#sw-ing .tile:first-child button", "aria-pressed") === "true", "ingrediente non spuntato");
+  await shot("ricetta-riquadri");
+  await page.click('[data-tabto="steps"]');
+  assert(await page.isHidden("#sw-ing") && await page.$$eval(".steps.big li", (l) => l.length) === 3 && (await page.textContent(".steps.big li:nth-child(3)")).includes("30–35 min"), "scheda preparazione");
+  await shot("ricetta-passaggi");
+  await page.click("#sw-cook");
+  assert(await page.$$eval("#cook-dlg .tile", (l) => l.length) === 3 && await page.getAttribute("#cook-dlg .tile:first-child button", "aria-pressed") === "true", "ingredienti già pesati");
+  await page.waitForTimeout(300); await shot("guida-ingredienti");
+  await page.click("[data-next]");
+  assert((await page.$$eval(".ck-used li", (l) => l.map((x) => x.querySelector("span").textContent + " " + x.querySelector("b").textContent).join("|"))) === "Farina 400 g|Zucchero 200 g", "dosi del passaggio");
+  await page.click("[data-next]");
+  await page.click("[data-timer]");
+  await page.click("[data-next]");
+  await page.waitForSelector('.ck-running .over');
+  await page.click("[data-timer]");
+  await page.waitForFunction(() => /^29:5\d$/.test(document.querySelector("[data-timer] b").textContent));
+  await shot("guida-passaggio");
+  await page.click(".ck-running button");
+  assert((await page.textContent(".ck-top b")).includes("Passaggio 2") && (await page.textContent(".ck-dials")).includes("Tempo scaduto"), "ritorno al passaggio del timer");
+  await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowRight");
+  assert((await page.textContent(".ck-main")).includes("Ricetta completata"), "fine");
+  await page.click("[data-next]"); // timer attivo: chiede conferma (accettata)
+  assert(await page.$eval("#cook-dlg", (d) => !d.open) && await page.$eval("#sweet-dlg", (d) => d.open), "si torna alla ricetta");
+  await page.click("#sweet-x button");
 });
 
 await test("nessun errore JavaScript", async () => { assert(errors.length === 0, errors.join(" | ")); });
