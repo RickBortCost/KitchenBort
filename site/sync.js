@@ -6,7 +6,7 @@
 // - Unione: diario giorno per giorno, menu settimana per settimana, dolci ricetta per ricetta, il resto per sezione; vince la modifica più recente.
 
 export const SYNC_URL = "https://borteconomy.pages.dev/api/sync/";
-export const SECTIONS = ["plan", "weeks", "shop", "pantry", "diary", "sweets", "settings"];
+export const SECTIONS = ["plan", "weeks", "shop", "pantry", "diary", "sweets", "book", "settings"];
 const ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };

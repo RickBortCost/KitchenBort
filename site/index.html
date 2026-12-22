@@ -172,14 +172,16 @@
     <!-- RICETTE -->
     <section id="tab-sweets" class="panel">
       <div class="kb-head"><h2 class="h-icon">Ricette</h2>
-        <div class="seg" id="sweet-kind"><button data-k="dolce" class="on">Dolci</button><button data-k="salato">Salati</button><button data-k="menu">Menù</button></div></div>
+        <div class="seg" id="sweet-kind"><button data-k="dolce" class="on">Dolci</button><button data-k="salato">Salati</button><button data-k="gelato">Gelati</button><button data-k="menu">Menù</button></div></div>
       <div class="toolbar">
         <button class="primary" id="sweet-new">＋ Nuova ricetta</button>
-        <label class="ghost file-btn"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg> Importa da Excel<input type="file" id="sweet-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
+        <label class="ghost file-btn"><svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg> Importa Excel o PDF<input type="file" id="sweet-file" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label>
         <button class="ghost" id="sweet-restore" hidden>Ripristina ricette eliminate</button>
       </div>
       <p class="meta">Apri una ricetta o un menù e scegli per quante persone, oppure moltiplica o dividi le dosi.</p>
       <div class="status" id="sweet-status" hidden></div>
+      <input type="search" id="sweet-q" class="sweet-q" placeholder="Cerca per nome o ingrediente" aria-label="Cerca una ricetta per nome o ingrediente" autocomplete="off">
+      <p class="meta" id="sweet-book" hidden><span id="sweet-book-src"></span> <button type="button" class="linkbtn" id="sweet-book-del">Rimuovi</button></p>
       <div id="sweet-list" class="meal-list"></div>
     </section>
 

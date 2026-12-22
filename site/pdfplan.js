@@ -36,6 +36,24 @@ export async function extractLines(data, onProgress) {
   return { lines, ocrPages };
 }
 
+// Righe di testo pagina per pagina, senza OCR (ricettari): onProgress(pagina, pagine)
+export async function extractPages(data, onProgress, wanted = () => true) {
+  const pdfjs = await import("./vendor/pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
+  const doc = await pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: true, disableFontFace: true }).promise;
+  const pages = [];
+  try {
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p), tc = await page.getTextContent();
+      pages.push(groupLines(tc.items.filter((i) => i.str?.trim()).map((i) => ({ str: i.str, x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || i.height || 10 })), p).map(({ h, cells, text }) => ({ h, cells: cells.map((c) => ({ x: c.x, text: c.text })), text })));
+      page.cleanup();
+      if (p === Math.min(3, doc.numPages) && !wanted(pages)) return null;
+      if (p % 10 === 0) onProgress?.(p, doc.numPages);
+    }
+  } finally { await doc.destroy(); }
+  return pages;
+}
+
 // Foto o immagini del piano (una o più pagine)
 export async function extractImageLines(files, onProgress) {
   const lines = [];

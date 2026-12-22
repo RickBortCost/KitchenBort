@@ -98,3 +98,15 @@ td.i div{margin:2px 0 4px;padding-left:13px;text-indent:-13px}
 ${SECTIONS.map(([k, name]) => `<tr>${SCHEMA_DAYS.map(() => `<td class="${k === "act" ? "a" : "h"}">${name}</td>`).join("")}</tr>
 <tr>${SCHEMA_DAYS.map((d) => `<td class="i">${k === "act" ? d.act : d[k].map((t) => `<div>▶ ${t}</div>`).join("")}</td>`).join("")}</tr>`).join("\n")}
 </table></body></html>`;
+
+// Ricettario di prova nel formato di "Gelato Project": ricette inventate
+const cbTable = (rows) => `<table>${[["Tipo di preparazione: Gelato", "", "Zuccheri", "20.0%"], ["Temperatura di servizio", "-13 °C", "Altri Solidi", "3.0%"], ["Calorie", "180 kcal", "Solidi Totali", "35.0%"]].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>
+  <table><tr><td></td><td>Peso Miscela</td></tr>${[["Ingredienti", "500 g", "1’000 g", "2’000 g"], ...rows].map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+const cbPage = (n, chapter, html) => `<section><p>${chapter}</p>${html}<p class="foot">Gelato Project v0.1 &nbsp; ${n} &nbsp; www.cucina.li</p></section>`;
+export const COOKBOOK_HTML = `<html><style>@page{size:A4;margin:0}body{margin:0;font:12pt Arial}section{height:1080px;padding:30px 45px;break-after:page;box-sizing:border-box}h1{font:32pt Arial;margin:4px 0}h2{font:22pt Arial;margin:4px 0}p{margin:3px 0}td{width:110px;padding:2px 4px;white-space:nowrap}td:first-child{width:200px}ul{list-style:none;padding:0 0 0 14px;margin:4px 0;width:420px}</style><body>
+${cbPage(1, "Introduzione", "<h1>Come usare il libro</h1><h2>Ingredienti necessari</h2><ul><li>• Un frigorifero</li></ul>")}
+${cbPage(2, "Ricette Gelato Artigianale", `<h1>Crema di prova [new]</h1>${cbTable([["Latte Intero", "350.00", "700.00", "1’400.00"], ["Zucchero", "100.00", "200.00", "400.00"], ["Panna 35%", "50.00", "100.00", "200.00"]])}<p>Un gelato inventato per i test.</p><h2>Preparazione</h2><ul><li>• Unire le polveri</li><li>• Scaldare il latte</li></ul>`)}
+${cbPage(3, "Ricette Coperture & Variegati", "<h1>Salsa finta</h1><h2>Ingredienti</h2><ul><li>• 80 g di zucchero</li><li>• 2 uova medie (ca. 100 g)</li><li>• Sale q.b.</li></ul><h2>Procedimento</h2><ul><li>• Mescolare tutto</li></ul>")}
+${cbPage(4, "Ricette d’Autore", "<h1>Autrice Inventata</h1><p>Presentazione dell’autrice.</p>")}
+${cbPage(5, "Ricette d’Autore", `<h2>Sorbetto immaginario</h2>${cbTable([["Acqua", "400.00", "800.00", "1’600.00"], ["Pistacchio", "100.00", "200.00", "400.00"]])}<h2>Procedimento</h2><ul><li>• Frullare tutto</li></ul>`)}
+</body></html>`;

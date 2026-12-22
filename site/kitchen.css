@@ -231,3 +231,11 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 .ed-dish .icon-btn { margin: 0; width: 36px; height: 36px; }
 .ed-dish .ds-id { grid-column: 1 / -1; font-size: 14px; }
 #se-ing:empty { margin: 0; }
+.sweet-q { width: 100%; box-sizing: border-box; margin: 4px 0 12px; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 16px; }
+.idx { background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.idx summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; font-weight: 600; list-style: none; }
+.idx summary::-webkit-details-marker { display: none; }
+.idx-list { padding: 0 8px 8px; }
+.idx-l { display: block; padding: 10px 8px 2px; color: var(--accent); font-size: 13px; }
+.idx-row { display: block; width: 100%; padding: 10px 8px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.idx-row small { display: block; color: var(--muted); }
