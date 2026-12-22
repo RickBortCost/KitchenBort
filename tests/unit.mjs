@@ -12,7 +12,7 @@ import { readFile } from "node:fs/promises";
 import * as Sweets from "../site/sweets.js";
 import * as Cook from "../site/cook.js";
 import * as Bimby from "../site/bimby.js";
-import { isCookbook, parseCookbook } from "../site/cookbook.js";
+import { isCookbook, parseCookbook, isMarkdownBook, parseMarkdownBook, mergeBook } from "../site/cookbook.js";
 import { TIPS, tipOfDay } from "../site/tips.js";
 import { parseFeed, pick } from "../scripts/fetch-news.mjs";
 import { swapOptions, dishesFor, similarDishes, localWeek, organizeLocal, applyPantry, prepPlan } from "../site/chef.js";
@@ -349,6 +349,23 @@ t("dolci: ricette salvate, eliminate e unione tra dispositivi", () => {
   assert.deepEqual([m.doc.sweets.v.a.name, m.doc.sweets.v.b.name], ["A", "nuova"]);
 });
 
+t("ricettario in Markdown: pesi, colonne unite, gruppi, paragrafi, dati mancanti ripresi dal PDF", () => {
+  const md = ["# Ricette Sorbetto", "", "## Prova finta [new] (p. 12)", "", "_Tipo di preparazione: Sorbetto · Temperatura di servizio: -12 °C · Calorie: Solidi Totali_", "", "109", "", "kcal", "",
+    "| Ingredienti | 500 g | 750 g | 1’000 g | 5’000 g |", "|---|---|---|---|---|", "| Acqua | 850.00 | 1’275.00 | 1’700.50 | 8’500.00 |", "| Burro (+1 foglia ogni 10g) | 24.50 | 36.80 | 49.10 | 245.30 |", "",
+    "**Preparazione**", "", "*Per il condimento*", "- 2 limoni", "Scaldare tutto e filtrare. Per il sorbetto", "", "- Unire le polveri", "- Mantecare", "Idea: servire freddo.", "",
+    "## Colonne unite (p. 13)", "", "| Ingredienti 500 g | 1’000 g | 5’000 g |", "|---|---|---|", "| Zucchero 10.00 | 20.00 | 100.00 |", "", "**Preparazione**", "", "- Mescolare", "",
+    "## Senza dosi (p. 14)", "", "| Ingredienti | 500 g | 1’000 g |", "|---|---|---|", "", "**Preparazione**", "", "- Mescolare", "", "# Gelato da mordere", "", "## Cialda Descrizione & Disegno (p. 15)", "", "**Ingredienti (per 10 cialde)**", "", "- 100 g di farina", "- 1 g di sale", "", "**Preparazione**", "", "- Far cuocere"].join("\n");
+  assert.ok(isMarkdownBook(md)); assert.ok(!isMarkdownBook("# Appunti\n\n- latte"));
+  const [a, b, c, d, ...rest] = parseMarkdownBook(md);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([a.id, a.name, a.cat, a.yield, a.kcal, a.serve, a.notes], ["gp-sorbetto-prova-finta", "Prova finta", "Sorbetto", 1000, 109, "-12", "Idea: servire freddo."]);
+  assert.deepEqual(a.ingredients.map((i) => [i.food, i.qty]), [["Acqua", 1700.5], ["Burro (+1 foglia ogni 10g)", 49.1]]);
+  assert.deepEqual(a.steps, ["Per il condimento: 2 limoni", "Scaldare tutto e filtrare.", "Per il sorbetto: unire le polveri", "Mantecare"]);
+  assert.deepEqual([b.ingredients[0].food, b.ingredients[0].qty, b.yield], ["Zucchero", 20, 1000]);
+  assert.deepEqual([d.name, d.cat, d.notes, d.ingredients.map((i) => i.qty).join(), d.steps[0]], ["Cialda", "Gelato da mordere", "Dosi: per 10 cialde.", "100,1", "Far cuocere"]);
+  const m = mergeBook([{ ...c, author: "Tizia", notes: "Introduzione", ingredients: b.ingredients }], [a, c]);
+  assert.deepEqual([m.length, m[1].author, m[1].notes, m[1].ingredients.length], [2, "Tizia", "Introduzione", 1]);
+});
 t("ricettario: tabelle dei pesi, nomi su due righe, elenchi, autori, capitoli senza ricette", () => {
   const L = (h, x, text) => ({ h, cells: [{ x, text }], text }), foot = (n) => L(12, 34, `Gelato Project v0.1 ${n} www.cucina.li`);
   const pages = [

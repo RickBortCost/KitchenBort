@@ -9,7 +9,7 @@ import { initBimby } from "./bimby-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.19.1";
+export const VERSION = "1.20.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -41,7 +41,7 @@ const state = {
   diary: ls.get("diary", {}),
   sweets: ls.get("sweets", {}),
   bimby: ls.get("bimby", {}), // impostazioni Bimby corrette dall'utente, per ricetta
-  book: ls.get("book"), // ricettario importato da PDF
+  book: ls.get("book"), // ricettario importato da PDF o Markdown
   monday: mondayOf(),
 };
 const settings = () => {
