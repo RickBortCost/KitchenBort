@@ -7,7 +7,7 @@ import { initSweets } from "./sweets-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.13.0";
+export const VERSION = "1.14.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -776,7 +776,7 @@ $("#set-import").onchange = async (ev) => {
   } catch (e) { alert(`Impossibile importare: ${e.message}`); }
 };
 $("#set-wipe").onclick = () => {
-  if (!confirm("Eliminare piano, menu, liste, diario, ricette di dolci, impostazioni e chiave API da questo dispositivo?")) return;
+  if (!confirm("Eliminare piano, menu, liste, diario, ricette, impostazioni e chiave API da questo dispositivo?")) return;
   raw.set("kb.synckey", null); raw.set("kb.syncmeta", null); raw.set("kb.synclast", null);
   for (const k of ["plan", "weeks", "shop", "pantry", "diary", "sweets", "sweetview", "settings", "key"]) ls.set(k, null, true);
   ss.set("key", null);
@@ -946,7 +946,7 @@ $("#sh-close").onclick = () => {
   document.body.classList.remove("shared-mode"); $("#shared").hidden = true; render();
 };
 
-// ---------------------------------------------------------------- DOLCI
+// ---------------------------------------------------------------- RICETTE
 const sweets = initSweets({ $, esc, get: () => state.sweets ?? {}, set: (v) => { state.sweets = v; ls.set("sweets", v); },
   views: { get: () => ls.get("sweetview", {}), set: (v) => ls.set("sweetview", v) }, status: (html, kind) => setStatus($("#sweet-status"), html, kind) });
 
