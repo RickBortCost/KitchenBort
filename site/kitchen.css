@@ -325,7 +325,21 @@ body.shared-mode main, body.shared-mode .tabs { display: none; }
 .rc-cook .primary, .rc-cook .ghost { flex: 1; margin: 0; padding: 14px 10px; font-size: 15.5px; border-radius: 14px; }
 .rc-cook .ghost { flex: 0 0 auto; padding: 14px 16px; background: var(--card); }
 .wide.ghost { width: 100%; justify-content: center; text-align: center; margin-top: 8px; padding: 12px; border-radius: 14px; }
-.cook.tm[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+.cook.tm[open] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.cook.tm.list[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+.tm-view { flex: none; margin: 0; padding: 10px 14px; border-radius: 12px; }
+.tm-one h2 { margin: 14px 0 6px; font-size: 25px; }
+.tm-one h4 { margin: 16px 0 6px; color: var(--muted); font-size: 14px; }
+.tm-one .tm-add { gap: 8px; }
+.tm-one .tm-add li { align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); font-size: 16px; }
+.tm-one .tm-add i { font-size: 24px; }
+.tm-one .tm-add b { font-size: 19px; }
+.tm-one .tm-set { grid-template-columns: 1fr 1fr; gap: 10px; }
+.tm-one .tm-v { padding: 14px; border-radius: 16px; }
+.tm-one .tm-v small { font-size: 13.5px; }
+.tm-one .tm-v b { font-size: 25px; line-height: 1.15; }
+.tm-one .tm-note { padding: 0; }
+.tm-src { margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); line-height: 1.45; overflow-wrap: anywhere; }
 .tm-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
 .tm-card { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
 .tm-card.fuori { background: transparent; border-style: dashed; }
