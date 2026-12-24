@@ -20,6 +20,7 @@
   <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="kitchen.css">
+  <link rel="stylesheet" href="motion.css">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -46,7 +47,7 @@
   </svg>
   <div class="offline-bar" role="status">Sei offline: vedi i dati salvati, le funzioni AI non sono disponibili.</div>
   <header class="topbar">
-    <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><span>KitchenBort</span></div>
+    <div class="brand"><svg width="28" height="28" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4338ca"/><stop offset=".55" stop-color="#7c3aed"/><stop offset="1" stop-color="#0891b2"/></linearGradient></defs><rect width="512" height="512" rx="116" fill="url(#lg-bg)"/><g class="steam" fill="none" stroke="#a5f3fc" stroke-width="22" stroke-linecap="round"><path d="M206 150c-18-22 18-40 0-62"/><path d="M256 150c-18-22 18-40 0-62"/><path d="M306 150c-18-22 18-40 0-62"/></g><g fill="#fff"><rect x="96" y="196" width="320" height="34" rx="17"/><path d="M124 246h264v92a70 70 0 0 1-70 70H194a70 70 0 0 1-70-70Z" opacity=".88"/><rect x="70" y="270" width="54" height="26" rx="13" opacity=".8"/><rect x="388" y="270" width="54" height="26" rx="13" opacity=".8"/></g><path d="M256 368c-34-8-52-38-40-76 38 0 58 30 40 76Zm0 0c34-8 52-38 40-76-38 0-58 30-40 76Z" fill="#06b6d4"/></svg><span>KitchenBort</span></div>
     <button class="icon-btn" id="set-btn" aria-label="Impostazioni" title="Impostazioni"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg></button>
     <button class="icon-btn" id="theme-btn" aria-label="Tema" title="Tema"><svg class="ic" aria-hidden="true"><use href="#i-auto"/></svg></button>
   </header>
@@ -82,7 +83,7 @@
       </div>
       <div id="today-list" class="meal-list"></div>
       <div class="kb-card tip-card" id="tip-card">
-        <div class="kb-head"><b>💡 Lo sapevi?</b><button class="linkbtn" id="tip-next" type="button">Un'altra</button></div>
+        <div class="kb-head"><b><span class="bulb" aria-hidden="true">💡</span> Lo sapevi?</b><button class="linkbtn" id="tip-next" type="button">Un'altra</button></div>
         <p class="tip-title" id="tip-title"></p>
         <p id="tip-body"></p>
         <p class="meta">Fonte: <a id="tip-src" target="_blank" rel="noopener noreferrer"></a></p>
@@ -268,6 +269,8 @@
       </label>
       <h4>Colori</h4>
       <div class="pal-pick" id="pal-pick"><button type="button" data-pal="indaco" aria-pressed="false"><i style="background:linear-gradient(135deg,#4f46e5,#7c3aed,#06b6d4)"></i>Indaco</button><button type="button" data-pal="salvia" aria-pressed="false"><i style="background:linear-gradient(135deg,#2b7a4b,#4c9a3f,#a3b929)"></i>Salvia</button><button type="button" data-pal="pomodoro" aria-pressed="false"><i style="background:linear-gradient(135deg,#c92a2a,#e8590c,#f59f00)"></i>Pomodoro</button><button type="button" data-pal="mare" aria-pressed="false"><i style="background:linear-gradient(135deg,#1c4f9c,#1c7ed6,#22b8cf)"></i>Mare</button><button type="button" data-pal="melanzana" aria-pressed="false"><i style="background:linear-gradient(135deg,#5f3dc4,#862e9c,#d6336c)"></i>Melanzana</button></div>
+      <label class="check"><input type="checkbox" id="set-motion"> Animazioni</label>
+      <p class="hint" id="set-motion-hint" hidden>Il telefono ha attivo «Riduci movimento»: le animazioni restano ferme.</p>
       <h4>Promemoria dei pasti</h4>
       <label>Avviso prima del pasto
         <select id="set-alarm">

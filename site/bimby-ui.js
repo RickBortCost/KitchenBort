@@ -2,6 +2,7 @@
 // L'elenco serve a stampare, condividere o copiare. Le correzioni restano salvate per ricetta.
 import * as B from "./bimby.js";
 import { foodIcon } from "./cook.js";
+import { slide, blades } from "./motion.js";
 
 const EST = { time: "tempo", temp: "temperatura", speed: "velocità", add: "acqua e sale" };
 
@@ -24,9 +25,9 @@ export function initBimby({ esc, get, set }) {
       const fx = { ...fxOf() }; if (v) fx[key] = v; else delete fx[key];
       set({ ...get(), [recipe.id]: { t: Date.now(), fx } }); calc(); edit = null; draw();
     };
-    const dial = (l, v, est) => `<div class="tm-v"><small>${l}</small><b>${est ? "≈ " : ""}${esc(v)}</b></div>`;
+    const dial = (l, v, est, extra = "") => `<div class="tm-v"><small>${l}</small><b>${est ? "≈ " : ""}${esc(v)}</b>${extra}</div>`;
     const setHtml = (c) => { const s = c.set, e = (k) => c.est.includes(k); return s.mode ? `<div class="tm-set">${dial("Modalità", s.mode.replace("Modalità ", ""))}${dial("Tempo", B.timeText(s.time), e("time"))}</div>`
-      : `<div class="tm-set">${dial("Tempo", s.time != null ? B.timeText(s.time) : "confezione", e("time"))}${dial("Temperatura", s.temp != null ? `${s.temp} °C` : "—", e("temp"))}${dial("Velocità", B.speedText(s.speed), e("speed"))}${dial("Lame", s.reverse ? "↺ Antiorario" : "↻ Orario")}</div>`; };
+      : `<div class="tm-set">${dial("Tempo", s.time != null ? B.timeText(s.time) : "confezione", e("time"))}${dial("Temperatura", s.temp != null ? `${s.temp} °C` : "—", e("temp"))}${dial("Velocità", B.speedText(s.speed), e("speed"))}${dial("Lame", s.reverse ? "↺ Antiorario" : "↻ Orario", false, blades(s.speed, s.reverse))}</div>`; };
     const editHtml = (c) => { const s = c.set; return `<form class="tm-edit" data-key="${esc(c.key)}">
       <label>Minuti<input name="m" inputmode="numeric" value="${s.time != null ? Math.floor(s.time / 60) : ""}" autocomplete="off"></label>
       <label>Secondi<input name="s" inputmode="numeric" value="${s.time != null ? Math.round(s.time % 60) : ""}" autocomplete="off"></label>
@@ -133,7 +134,7 @@ export function initBimby({ esc, get, set }) {
         copy(b, text());
       }
     };
-    const go = (k) => { at = Math.max(0, Math.min(steps().length - 1, k)); edit = null; draw(); dlg.querySelector(".ck-main").scrollTop = 0; };
+    const go = (k) => { const from = at; at = Math.max(0, Math.min(steps().length - 1, k)); edit = null; draw(); dlg.querySelector(".ck-main").scrollTop = 0; slide(dlg, Math.sign(at - from)); };
     const sliding = () => view === "step" && !p.empty && !edit;
     dlg.onkeydown = (e) => { if (sliding() && e.key === "ArrowRight") go(at + 1); if (sliding() && e.key === "ArrowLeft") go(at - 1); };
     let x0 = null, y0 = 0;

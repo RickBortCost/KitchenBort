@@ -350,6 +350,13 @@ t("dolci: ricette salvate, eliminate e unione tra dispositivi", () => {
   assert.deepEqual([m.doc.sweets.v.a.name, m.doc.sweets.v.b.name], ["A", "nuova"]);
 });
 
+t("Bimby: velocità e senso delle lame scritti nella ricetta", () => {
+  const items = [{ food: "Latte", qty: 300, unit: "g", text: "300 g" }], set = (x) => Bimby.plan({ items, steps: [x], baking: [] }).cards.at(-1);
+  const c = set("Scaldare il latte a 90°C per 5 minuti a velocità 1,5 antiorario");
+  assert.deepEqual([c.set.speed, c.set.reverse, c.est.includes("speed")], [1.5, true, false]);
+  assert.ok(!set("Scaldare il latte a 90°C per 5 minuti").set.reverse);
+  assert.equal(set("Scaldare il latte a 90°C a vel. soft").set.speed, "Soft");
+});
 t("tempi: preparazione e totale, intervalli, stime, cotture, tempi scritti a mano", () => {
   const t = (steps, x = {}) => Time.recipeTime({ steps, ...x }), part = (r, k) => r.parts.find((p) => p[0] === k)?.slice(1).join("-");
   const g = t(["Scaldare il latte a 40°C", "Pastorizzare a 85°C per un paio di minuti", "Abbattere a +4°C e far maturare in frigorifero da 6 a 12 ore", "Mantecare in gelatiera", "Conservare in freezer per 2 settimane"]);

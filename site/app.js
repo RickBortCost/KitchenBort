@@ -6,11 +6,12 @@ import * as Diary from "./diary.js";
 import { initSweets } from "./sweets-ui.js";
 import * as Cook from "./cook.js";
 import { recipeTime, timeHtml } from "./time.js";
+import { play, burst, initMotion, setMotion } from "./motion.js";
 import { initBimby } from "./bimby-ui.js";
 import { mondayOf, weekDates, weekdayOf, dayName, isoDate, parseIso, slotLabel, slotTime, sortMeals,
   aggregate, prettyQty, buildIcs, gcalUrl, remindersFor } from "./logic.js";
 
-export const VERSION = "1.21.0";
+export const VERSION = "1.22.0";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } };
@@ -67,12 +68,17 @@ const saveShop = () => {
 // ---------------------------------------------------------------- schede e tema
 const tabs = [...document.querySelectorAll(".tabs [role=tab]")];
 function showTab(name) {
+  const from = tabs.findIndex((b) => b.getAttribute("aria-selected") === "true"), to = tabs.findIndex((b) => b.dataset.tab === name);
   for (const b of tabs) b.setAttribute("aria-selected", String(b.dataset.tab === name));
   for (const p of document.querySelectorAll(".panel")) p.classList.toggle("active", p.id === `tab-${name}`);
   ss.set("tab", name);
   if (name === "shop") sharePullAt = 0; // all'apertura della Spesa si leggono subito le spunte degli altri
   render();
+  const panel = $(`#tab-${name}`);
+  panel?.style.setProperty("--dir", Math.sign(to - from));
+  if (to !== from) play(panel, "enter");
 }
+initMotion();
 tabs.forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
 const THEMES = ["auto", "light", "dark"];
@@ -584,7 +590,7 @@ async function renderTip() {
   $("#tip-title").textContent = t.t; $("#tip-body").textContent = t.b;
   $("#tip-src").textContent = t.s[0]; $("#tip-src").href = t.s[1];
 }
-$("#tip-next").onclick = () => { tipOffset++; renderTip(); };
+$("#tip-next").onclick = async () => { tipOffset++; await renderTip(); play($("#tip-card"), "swap"); };
 async function loadNews() {
   if (newsData) return newsData;
   try { const r = await fetch("data/news.json", { cache: "no-cache" }); if (r.ok) newsData = await r.json(); } catch {}
@@ -648,6 +654,9 @@ function renderShop() {
     sh.checked = { ...sh.checked, [c.dataset.item]: c.checked };
     sh.checkedT = { ...sh.checkedT, [c.dataset.item]: { v: c.checked, t: Date.now() } };
     saveShop(); pushShared(); renderShop();
+    if (!c.checked) return;
+    play([...el.querySelectorAll("input[data-item]")].find((x) => x.dataset.item === c.dataset.item)?.closest("li"), "tick");
+    if ([...el.querySelectorAll("input[data-item]")].every((x) => x.checked)) burst(document.body, ["🛒", "🥦", "🍅", "🥕", "🍋", "🥖", "🧀", "🍎"]);
   });
   if (sh.tips?.length || sh.sources?.length) {
     $("#shop-tips").hidden = false;
@@ -762,6 +771,7 @@ function openSettings(msg) {
   $("#set-model").value = s.model; $("#set-people").value = s.people;
   $("#set-city").value = s.city; $("#set-store").value = s.store; $("#set-prefs").value = s.prefs;
   renderSyncSettings();
+  $("#set-motion").checked = document.documentElement.dataset.motion !== "off"; $("#set-motion-hint").hidden = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   $("#set-alarm").value = String(s.alarm); $("#set-notify").checked = !!s.notify && notifyAllowed();
   if (msg) $("#set-key").placeholder = msg;
   $("#set-dlg").showModal();
@@ -819,6 +829,7 @@ function scheduleReminders() {
     if (ms < 2 ** 31 - 1) reminderTimers.push(setTimeout(() => showReminder(r), ms));
   }
 }
+$("#set-motion").addEventListener("change", (e) => setMotion(e.target.checked));
 $("#set-notify").addEventListener("change", async (e) => {
   if (!e.target.checked) return;
   if (!("Notification" in window)) { alert("Questo browser non supporta le notifiche. Usa l'avviso nel calendario (.ics)."); e.target.checked = false; return; }
