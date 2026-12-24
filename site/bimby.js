@@ -52,6 +52,7 @@ const KINDS = [[/\bzucchero\b/, word(/^saccaros/)], [/\bfrutt[ao]\b|\bpolpa\b|\b
 const INF = "(?!polver)(?:[a-zà-ù]{2,}(?:[aei]re|[aei]rl[aoie]|[aei]rvi)|fare?|lasciar|aggiungi|unisci|versa|scalda|frulla|cuoci|mescola|copri|scolal[ao]|scolali|condisci|completa|servi|tosta|cuocile)";
 const LEAD = /^(?:senza|per|dopo|prima|quando|durante|se|una volta|appena|continuando|togliere dal fuoco|spegnere)\b/i;
 export function clauses(step) {
+  step = String(step).replace(/\bvel\.\s*(?=soft|\d)/gi, "velocità "); // il punto dell'abbreviazione non chiude la frase
   const hold = [], t = String(step).replace(/^\s*[-•]\s*/, "").replace(/\bca\.\s*/gi, "circa ").replace(/(\d)\s?gradi\b/gi, "$1°C").replace(/\([^)]*\)/g, (m) => `\u0001${hold.push(m) - 1}\u0002`);
   const parts = t.split(new RegExp(`(?<=[a-zà-ù\\u0002°C\\d])[.;]\\s+|,?\\s+(?:e\\s+)?(?:poi|quindi|infine|dopodich[eé])\\s+(?=${INF}\\b)|,?\\s+e\\s+(?=${INF}\\b)|,\\s+(?=${INF}\\b)`, "i"))
     .map((s) => s.trim().replace(/[.,;:]+$/, "")).filter(Boolean);
@@ -257,6 +258,12 @@ export function plan(recipe, fixes = {}) {
   let n = 0;
   for (const c of cards) {
     if (c.where !== "nota") c.n = ++n;
+    // velocità e senso delle lame scritti nella ricetta: valgono più della stima
+    if (c.set && !c.set.mode) {
+      const v = plain(c.text).match(/\bvel(?:ocita|\.)?\s*(soft|\d+(?:[.,]\d)?)/)?.[1], sp = v === "soft" ? "Soft" : v ? Number(v.replace(",", ".")) : null, rev = /\bantiorari[oa]\b|\bsenso inverso\b/.test(plain(c.text));
+      if (sp != null && SPEEDS.includes(sp)) { c.set = clamp({ ...c.set, speed: sp }); c.est = c.est.filter((e) => e !== "speed"); }
+      if (rev) c.set = { ...c.set, reverse: true };
+    }
     const fx = fixes[c.key];
     if (c.set && fx) { c.auto = c.set; c.set = clamp({ ...(c.set.mode ? { mode: fx.speed == null ? c.set.mode : undefined } : { acc: c.set.acc }), time: fx.time, temp: fx.temp ?? null, speed: fx.speed, reverse: fx.reverse || undefined }); c.est = c.est.filter((e) => e === "add"); c.fixed = true; }
   }

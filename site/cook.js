@@ -1,5 +1,6 @@
 // Visualizzazione delle ricette: ingredienti a riquadri, passaggi con tempi e temperature, cucina guidata a tutto schermo.
 import { findFood } from "./foods.js";
+import { slide, burst } from "./motion.js";
 
 const plain = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -144,7 +145,10 @@ export function guide(recipe, { esc, at = 0, done = new Set() }) {
     const html = others.map((t) => `<button type="button" data-jump="${t.step}" class="${t.over ? "over" : ""}">⏱ Passaggio ${t.step}: ${t.over ? "tempo scaduto" : clock(left(t))}</button>`).join("");
     const box = dlg.querySelector(".ck-running"); if (box && box.innerHTML !== html) box.innerHTML = html;
   };
-  const go = (k) => { mine.at = Math.max(first, Math.min(last, k)); draw(); };
+  const go = (k) => {
+    const from = mine.at; mine.at = Math.max(first, Math.min(last, k)); draw(); slide(dlg, Math.sign(mine.at - from));
+    if (mine.at === last && from !== last) burst(dlg, [dishIcon(recipe.title), ...new Set(recipe.items.map((i) => foodIcon(i.food)))]);
+  };
   function draw() {
     const k = mine.at, step = recipe.steps[k - 1], info = step ? stepInfo(step) : null, used = step ? mentioned(step, recipe.items).map((x) => recipe.items[x]) : [];
     const total = recipe.steps.length;

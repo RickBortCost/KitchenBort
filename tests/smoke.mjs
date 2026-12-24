@@ -101,6 +101,7 @@ const pickDay = async (n) => { await page.click(`#plan-days button[data-v="${n}"
 
 await test("PDF a elenco letto sul dispositivo, senza AI", async () => {
   await page.setInputFiles("#plan-file", { name: "piano.pdf", mimeType: "application/pdf", buffer: PDF_LIST });
+  await page.waitForSelector("#plan-days"); await pickDay(1); // il piano di prova ha solo lunedì e martedì
   await page.waitForSelector("#plan-view .ing li");
   assert(requests.length === 0, "il PDF non deve passare da Claude");
   assert((await page.textContent("#plan-status")).includes("Letti dal PDF"), "riepilogo lettura assente");
@@ -730,12 +731,39 @@ await test("schermata fissa: niente zoom con due dita, niente scorrimento latera
   await pinch(); assert(await scale() === 1, `zoom della ricetta: ${await scale()}`);
   await page.click("#sweet-x button"); await cdp.detach();
 });
+await test("animazioni: schede, guida, lame del Bimby, festa finale, opzione per spegnerle", async () => {
+  const names = (sel) => page.evaluate((q) => document.querySelector(q)?.getAnimations({ subtree: true }).map((a) => a.animationName).join() ?? "", sel);
+  await page.click("[data-tab=today]"); await page.click("[data-tab=sweets]");
+  assert((await names("#tab-sweets")).includes("panel-in"), "transizione della scheda");
+  assert((await names(".steam")).includes("steam"), "vapore della pentola");
+  await page.click('#sweet-kind [data-k="dolce"]'); await page.click("#sweet-new"); await page.fill("#se-name", "Crema animata"); await page.click("#se-paste"); await page.fill("#se-text", "Latte 300 g\nRiso 100 g"); await page.click("#se-pasteok");
+  await page.fill("#se-steps", "Scaldare il latte a 90°C\nUnire il riso e cuocere per 5 minuti a velocità 1 antiorario"); await page.click("#sw-form [type=submit]");
+  await page.click("#sw-tm");
+  const turn = () => page.evaluate(() => { const b = document.querySelector("#tm-dlg .blades"); return b && [b.classList.contains("rev"), b.querySelector("g").getAnimations()[0]?.animationName].join(); });
+  assert(await turn() === "false,turn", `lame in senso orario: ${await turn()}`);
+  await page.click("#tm-dlg [data-next]"); await page.click("#tm-dlg [data-next]");
+  assert(await turn() === "true,turn", `lame in senso antiorario: ${await turn()}`);
+  assert((await names("#tm-dlg")).includes("step-in"), "scorrimento del passaggio");
+  await page.waitForTimeout(400); await shot("lame"); await page.click("#tm-dlg [data-close]");
+  await page.click("#sw-cook"); for (let i = 0; i < 3; i++) await page.click("#cook-dlg [data-next]");
+  assert(await page.$$eval("#cook-dlg .burst i", (l) => l.length) === 16, "festa a fine ricetta"); await page.waitForTimeout(500); await shot("festa");
+  await page.waitForSelector("#cook-dlg .burst", { state: "detached", timeout: 6000 });
+  await page.click("#cook-dlg [data-next]"); await page.waitForSelector("#cook-dlg", { state: "hidden", timeout: 1500 });
+  await page.click("#sweet-x button"); await page.waitForSelector("#sweet-dlg", { state: "hidden", timeout: 1500 });
+  // spente dalle impostazioni: niente si muove, anche dopo aver riaperto l'app
+  await page.click("#set-btn"); await page.uncheck("#set-motion"); await page.click('#set-dlg [value="cancel"]');
+  await page.reload(); await page.click("[data-tab=today]"); await page.click("[data-tab=sweets]");
+  assert(await page.evaluate(() => document.getAnimations().length) === 0, "animazioni ancora attive");
+  await page.click("#set-btn"); await page.check("#set-motion"); await page.click('#set-dlg [value="cancel"]');
+  assert(await page.evaluate(() => document.getAnimations().length) > 0, "animazioni non riattivate");
+});
+
 await test("finestre: X raggiungibile sotto la barra di stato del telefono, anche scorrendo", async () => {
   const size = page.viewportSize(), cdp = await page.context().newCDPSession(page);
   await page.setViewportSize({ width: 393, height: 700 });
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34 } });
   await page.click("[data-tab=sweets]"); await page.click('#sweet-kind [data-k="dolce"]');
-  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.waitForTimeout(300);
+  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.waitForTimeout(500);
   const probe = () => page.evaluate(() => { const b = document.querySelector("#sweet-x button"), r = b.getBoundingClientRect(), d = document.querySelector("#sweet-dlg").getBoundingClientRect(); return { top: r.top, h: r.height, dt: d.top, db: d.bottom, hit: b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) }; });
   for (const y of [0, 500]) {
     await page.evaluate((v) => document.querySelector("#sweet-dlg").scrollTo(0, v), y);
@@ -743,7 +771,7 @@ await test("finestre: X raggiungibile sotto la barra di stato del telefono, anch
     assert(q.top >= 59 && q.h >= 44 && q.dt >= 59 && q.db <= 700 - 34 && q.hit, `X non raggiungibile (scorrimento ${y}): ${JSON.stringify(q)}`);
   }
   await page.click("#sweet-x button"); assert(!await page.evaluate(() => document.querySelector("#sweet-dlg").open), "la X non chiude");
-  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.waitForTimeout(300); await page.mouse.click(4, 300);
+  await page.click('#sweet-list [data-id="base-cantucci"]'); await page.waitForTimeout(500); await page.mouse.click(4, 300);
   assert(!await page.evaluate(() => document.querySelector("#sweet-dlg").open), "il tocco fuori non chiude");
   // le altre finestre, anche piene, restano nell'area visibile
   for (const id of ["#meal-dlg", "#set-dlg", "#share-dlg"]) {
