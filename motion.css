@@ -1,0 +1,80 @@
+/* Animazioni. Si spengono con «Animazioni» nelle Impostazioni o con «Riduci movimento» del telefono (in fondo). */
+:root { --spring: cubic-bezier(.2, 1.3, .4, 1); --out: cubic-bezier(.2, .8, .2, 1); }
+
+/* ---------- schede */
+.panel.active { animation: panel-in .32s var(--out); }
+@keyframes panel-in { from { opacity: 0; transform: translateX(calc(var(--dir, 0) * 28px)); } to { opacity: 1; transform: none; } }
+.panel.enter :is(.meal-list > *, .rows:not(.covered) > li, .tip-card, .wk-grid > *) { animation: rise .42s var(--out) backwards; }
+.panel.enter :is(.meal-list, .rows, .wk-grid) > :nth-child(2) { animation-delay: .04s; }
+.panel.enter :is(.meal-list, .rows, .wk-grid) > :nth-child(3) { animation-delay: .08s; }
+.panel.enter :is(.meal-list, .rows, .wk-grid) > :nth-child(4) { animation-delay: .12s; }
+.panel.enter :is(.meal-list, .rows, .wk-grid) > :nth-child(5) { animation-delay: .16s; }
+.panel.enter :is(.meal-list, .rows, .wk-grid) > :nth-child(n+6) { animation-delay: .2s; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px) scale(.98); } to { opacity: 1; transform: none; } }
+.tabs button[aria-selected="true"] .ic { animation: hop .45s var(--spring); }
+@keyframes hop { 0% { transform: none; } 40% { transform: translateY(-5px) scale(1.12); } 100% { transform: none; } }
+button:active, .file-btn:active { scale: .97; }
+button { transition: scale .12s; }
+.primary, .ghost { transition: transform .15s, box-shadow .15s, filter .15s, scale .12s; }
+
+/* comparsa mentre si scorre (dove il browser la prevede) */
+@supports (animation-timeline: view()) {
+  .nw-list > li, .idx-row, .steps.big > li { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 70px; }
+}
+
+/* ---------- finestre: salgono dal basso e scendono quando si chiudono */
+dialog { opacity: 0; transform: translateY(40px); transition: opacity .2s ease-in, transform .2s ease-in, overlay .2s allow-discrete, display .2s allow-discrete; }
+dialog[open] { opacity: 1; transform: none; animation: sheet .34s var(--out); }
+dialog:not([open]) { pointer-events: none; }
+@keyframes sheet { from { opacity: 0; transform: translateY(60px) scale(.98); } to { opacity: 1; transform: none; } }
+dialog::backdrop { opacity: 0; transition: opacity .2s, overlay .2s allow-discrete, display .2s allow-discrete; }
+dialog[open]::backdrop { opacity: 1; animation: dim .25s; }
+@keyframes dim { from { opacity: 0; } }
+details[open] > :not(summary) { animation: unfold .25s var(--out); }
+@keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }
+
+/* ---------- guide: il passaggio scorre nel verso in cui si va */
+.ck-main.slide { animation: step-in .32s var(--out); }
+@keyframes step-in { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 44px)); } }
+.ck-bar .grow { animation: grow .4s var(--out); transform-origin: left; }
+@keyframes grow { from { transform: scaleX(0); } }
+.dial.run { animation: breathe 2s ease-in-out infinite; }
+.dial.over { animation: shake .5s ease-in-out 3; }
+.dial.heat > span { animation: warm 2.6s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(1.03); } }
+@keyframes shake { 20%, 60% { transform: rotate(-4deg); } 40%, 80% { transform: rotate(4deg); } }
+@keyframes warm { 50% { box-shadow: 0 0 18px 2px var(--star); } }
+
+/* ---------- oggetti in movimento */
+.brand svg { flex: none; border-radius: 9px; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent); }
+.steam path { animation: steam 2.8s ease-in-out infinite; }
+.steam path:nth-child(2) { animation-delay: -.9s; }
+.steam path:nth-child(3) { animation-delay: -1.8s; }
+@keyframes steam { 0% { opacity: 0; transform: translateY(26px); } 45% { opacity: .95; } 100% { opacity: 0; transform: translateY(-26px); } }
+.rc-hero .pic.huge { animation: pop .5s var(--spring); font-family: inherit; }
+.ck-end .pic.huge { animation: pop .6s var(--spring), float 3.2s .6s ease-in-out infinite; }
+@keyframes pop { from { opacity: 0; transform: scale(.4) rotate(-14deg); } to { opacity: 1; transform: none; } }
+@keyframes float { 50% { transform: translateY(-9px) rotate(3deg); } }
+.bulb { display: inline-block; transform-origin: 50% 90%; animation: glow 3.6s ease-in-out infinite; }
+@keyframes glow { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(-10deg) scale(1.12); } 86% { transform: rotate(9deg) scale(1.12); } 94% { transform: rotate(-4deg); } }
+.tip-card.swap :is(.tip-title, #tip-body) { animation: rise .35s var(--out); }
+.blades { display: none; }
+.tm-one .tm-v:has(.blades) { position: relative; }
+.tm-one .tm-v:has(.blades) b { font-size: 21px; white-space: nowrap; }
+.tm-one .blades { display: block; position: absolute; right: 10px; top: 8px; width: 34px; height: 34px; fill: var(--accent); }
+.blades g { transform-origin: 24px 24px; animation: turn var(--turn, 1.5s) linear infinite; }
+.blades.rev { transform: scaleX(-1); } /* specchiate: girano in senso antiorario col filo delle lame al contrario */
+@keyframes turn { to { transform: rotate(360deg); } }
+.tile button[aria-pressed="true"]::after { animation: pop .3s var(--spring); }
+.tile button[aria-pressed="true"] .pic { animation: hop .4s var(--spring); }
+.rows.shop li.tick { animation: tick .35s var(--spring); }
+@keyframes tick { 40% { transform: scale(1.03); } }
+.tm-copy.ok svg { animation: pop .3s var(--spring); }
+.burst { position: fixed; left: 50%; top: 52%; z-index: 60; width: 0; height: 0; pointer-events: none; }
+.burst i { position: absolute; font-style: normal; font-size: 30px; margin: -18px; opacity: 0; will-change: transform; }
+
+/* ---------- tutto fermo */
+:root[data-motion="off"] :is(*, *::before, *::after, *::backdrop) { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  *:not(.spin), *::before, *::after, *::backdrop { animation: none !important; transition: none !important; }
+}
